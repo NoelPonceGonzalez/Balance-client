@@ -4,7 +4,7 @@
  *
  * Cada vez que cambia un objetivo (compactar, cambiar de pestaña, pulsar, teclado) se hace UNA vez en JavaScript:
  *   1. se simula el muelle (mismos parámetros que antes) desde su posición y velocidad reales en ese instante;
- *   2. se muestrea la trayectoria a 120 Hz y, para cada elemento, se calcula su `transform` y su `opacity` en
+ *   2. se muestrea la trayectoria (claves adaptativas, ≤ 0,3 px de error; D079) y, para cada elemento, se calcula su `transform` y su `opacity` en
  *      esos instantes con las mismas fórmulas de geometría de siempre (dock-motion.ts);
  *   3. se lanzan Web Animations (`element.animate`) con esos fotogramas e interpolación lineal.
  * El navegador anima `transform` y `opacity` en el compositor (Core Animation en iOS): siguen a la frecuencia de la
@@ -23,6 +23,8 @@ export interface SpringConf {
 
 /** Paso de muestreo de los fotogramas clave (ms): 120 Hz. Entre muestras el compositor interpola en línea recta. */
 const STEP = 1000 / 120;
+/** Separación máxima entre fotogramas clave (ms). */
+const MAX_GAP = 120;
 /** Paso de integración del muelle (s). */
 const DT = 1 / 1000;
 const MAX_MS = 2500;
@@ -57,6 +59,11 @@ class Spring {
 
   get target(): number {
     return this.resting;
+  }
+
+  /** Error admitido al interpolar en línea recta entre fotogramas clave (unidades del muelle). */
+  get tolerance(): number {
+    return (this.conf.restDelta ?? 0.001) * 2;
   }
 
   /** Nuevo objetivo desde el estado real en `now`. `jump`: sin animación (movimiento reducido). */
@@ -172,14 +179,13 @@ export class DockAnimator {
       this.onFrame?.(v);
       return;
     }
-    const steps = Math.ceil(horizon / STEP);
-    const offsets: number[] = [];
-    const samples: Values[] = [];
-    for (let i = 0; i <= steps; i += 1) {
-      const dt = Math.min(horizon, i * STEP);
-      offsets.push(dt / horizon);
-      samples.push(this.values(now + dt));
-    }
+    // Fotogramas clave adaptativos (D079): antes, uno cada 8,3 ms durante todo el recorrido (~140 por elemento y
+    // ~5.000 en total al compactar): crearlos bloqueaba ~30 ms el hilo principal de un Android barato justo al empezar.
+    // Ahora solo donde la curva lo necesita: entre dos claves, la recta no se separa de ningún muelle más que su
+    // tolerancia (≤ 0,3 px). El compositor sigue interpolando a la frecuencia de la pantalla.
+    const times = this.keyTimes(now, horizon);
+    const offsets = times.map((dt) => dt / horizon);
+    const samples = times.map((dt) => this.values(now + dt));
     const last = samples[samples.length - 1];
     // Mismo instante de inicio para todas: el reloj del documento comparte origen con performance.now().
     const aligned = timelineNow() !== null;
@@ -212,6 +218,43 @@ export class DockAnimator {
       };
     }
     this.startLoop(now + horizon);
+  }
+
+  /** Instantes (ms desde `now`) de los fotogramas clave: siempre 0 y `horizon`; entre medias, los mínimos necesarios. */
+  private keyTimes(now: number, horizon: number): number[] {
+    const names = Object.keys(this.springs);
+    const at = (dt: number) => names.map((name) => this.springs[name].state(now + dt).x);
+    const tol = names.map((name) => this.springs[name].tolerance);
+    const times = [0];
+    let from = 0;
+    let a = at(0);
+    while (from < horizon) {
+      // Se alarga el tramo mientras la recta [from, to] siga cerca de la curva (comprobado cada 4 ms) y ≤ 120 ms.
+      let to = Math.min(horizon, from + STEP);
+      let best = to;
+      let bestValues = at(to);
+      while (to < horizon) {
+        const next = Math.min(horizon, to + STEP, from + MAX_GAP);
+        if (next === to) break;
+        const b = at(next);
+        let ok = true;
+        for (let probe = from + 4; probe < next && ok; probe += 4) {
+          const k = (probe - from) / (next - from);
+          const mid = at(probe);
+          for (let i = 0; i < names.length; i += 1) {
+            if (Math.abs(a[i] + (b[i] - a[i]) * k - mid[i]) > tol[i]) { ok = false; break; }
+          }
+        }
+        if (!ok) break;
+        to = next;
+        best = next;
+        bestValues = b;
+      }
+      times.push(best);
+      from = best;
+      a = bestValues;
+    }
+    return times;
   }
 
   private settle(track: Track, v: Values) {

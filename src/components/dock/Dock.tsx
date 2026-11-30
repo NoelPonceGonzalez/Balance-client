@@ -15,7 +15,7 @@
  * desde cualquier punto, conservando la velocidad. React solo vuelve a pintar al cruzar umbrales; en ese
  * momento se calculan una vez los fotogramas y no se vuelve a tocar el hilo principal hasta el siguiente cambio.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { ArrowLeftRight, Camera, LayoutDashboard, LineChart, Search, Target, X } from 'lucide-react';
 import { canRefract } from '@/components/LiquidGlass';
@@ -24,7 +24,7 @@ import { MorphGlass, type GlassHandle } from '@/components/dock/MorphGlass';
 import { DockAnimator, px, type Track, type Values } from '@/components/dock/dock-engine';
 import { useDockSearchControl } from '@/components/dock/dock-search';
 import {
-  GLASS_H, INDICATOR, MORPH_SPRING, NAV_SPRING, PRESS_SPRING,
+  CAMERA_SLOT, GLASS_H, INDICATOR, MORPH_SPRING, NAV_SPRING, PRESS_SPRING,
   bell, capsuleWidth, clamp01, dockFrame, lerp, searchMax, slotCenter, smooth, span,
 } from '@/components/dock/dock-motion';
 import { cn } from '@/lib/utils';
@@ -98,6 +98,9 @@ function storeKeyboardGuess(value: number) {
 }
 
 const translateX = (value: number) => `translateX(${px(value)})`;
+/** Cámara al compactar/expandir (D079): se apaga antes de CAM_OUT y renace a partir de CAM_IN (progreso del muelle). */
+const CAM_OUT = 0.36;
+const CAM_IN = 0.46;
 
 export function Dock<S extends DockSection>({ section, onChange, onTicket, scrollRef }: {
   section: S;
@@ -109,7 +112,12 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
   const expandRef = useRef<(() => void) | null>(null);
   const compact = useDockShift(scrollRef, section, { minRoom: dockRoomFor(section), enabled: !reduceMotion, control: expandRef });
   const keyboard = useKeyboardInset();
-  const active = slotOf(section);
+  // Pestaña pulsada (D078): la lente sale en el mismo toque y la pantalla nueva se monta en segundo plano
+  // (startTransition). Antes la lente esperaba a que React montase la pantalla entera: 0,2–0,4 s quieta en un Android
+  // medio. Mientras tanto, el resto del dock sigue con la sección real.
+  const [picked, setPicked] = useState<S | null>(null);
+  useEffect(() => { setPicked(null); }, [section]);
+  const active = slotOf(picked ?? section);
   const { query, entry, control } = useDockSearchControl();
   const withSearch = Boolean(entry);
 
@@ -176,8 +184,25 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
     if (active >= 0) engine.retarget('slot', active, reduceMotion);
     const total = Math.abs(active - travelFrom.current);
     const travel = (s: number) => (total < 0.01 ? 0 : bell(1 - Math.abs(active - s) / total) * Math.min(1, total / 2));
+    // La lente pasa por debajo de la cámara (Mercado ↔ Planes…): la cámara se eleva un poco a su paso y vuelve,
+    // como si la lente la empujara. Antes la lente desaparecía bajo el botón negro sin que nada reaccionara.
+    const crosses = (travelFrom.current - CAMERA_SLOT) * (active - CAMERA_SLOT) < 0;
+    const lift = (s: number) => (crosses ? smooth(clamp01(1 - Math.abs(s - CAMERA_SLOT) / 0.9)) : 0);
     const fadeOut = (v: Values) => smooth(span(v.morph, 0, 0.45));
     const morph = ['morph'];
+
+    // Cámara: tramo de salida [0, CAM_OUT] en su sitio de la cápsula y de entrada [CAM_IN, 1] en su sitio final.
+    const rest0 = dockFrame(0, width, withSearch);
+    const rest1 = dockFrame(1, width, withSearch);
+    const cameraAt = (t: number) => {
+      if (t < CAM_IN) {
+        const k = smooth(span(t, 0, CAM_OUT));
+        // La opacidad va por delante del tamaño: al volver (final lento del muelle) no se queda gris mucho rato.
+        return { x: rest0.camX, base: rest0.camD, d: rest0.camD * (1 - 0.45 * k), o: 1 - smooth(span(t, 0.1, CAM_OUT)) };
+      }
+      const k = smooth(span(t, CAM_IN, 1));
+      return { x: rest1.camX, base: rest1.camD, d: rest1.camD * (0.55 + 0.45 * k), o: smooth(span(t, CAM_IN, 0.68)) };
+    };
 
     const tracks: Record<string, Track> = {
       // Cristal A: cápsula → burbuja, con la deformación sutil de siempre (campana al separarse, hundimiento al pulsar).
@@ -206,16 +231,20 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
         },
         opacity: (v) => (active < 0 ? 0 : 1 - smooth(span(v.morph, 0.15, 0.55))),
       },
-      // Cámara: del centro de la cápsula a su posición independiente.
+      // Cámara (D079): ya no cruza el buscador. Antes viajaba en línea recta del centro de la cápsula a la derecha y
+      // pasaba por encima de la lupa y del texto del buscador mientras este se estiraba. Ahora se recoge en su sitio
+      // (se encoge y se apaga con la cápsula) y renace en su posición final desde el extremo del buscador.
       camera: {
         el: camRef.current,
-        deps: morph,
+        deps: ['morph', 'slot'],
         transform: (v) => {
-          const f = frame(v);
-          return `translate(${px(f.camX - f.camD / 2)}, ${px((GLASS_H - f.camD) / 2)}) scale(${(f.camD / GLASS_H).toFixed(5)})`;
+          const cam = cameraAt(clamp01(v.morph));
+          const d = cam.d * (1 + 0.07 * lift(v.slot) * (1 - morphed(v)));
+          return `translate(${px(cam.x - d / 2)}, ${px((GLASS_H - d) / 2)}) scale(${(d / GLASS_H).toFixed(5)})`;
         },
+        opacity: (v) => cameraAt(clamp01(v.morph)).o,
       },
-      cameraIcon: { el: camIconRef.current, deps: morph, transform: (v) => `scale(${(GLASS_H / frame(v).camD).toFixed(5)})` },
+      cameraIcon: { el: camIconRef.current, deps: morph, transform: (v) => `scale(${(GLASS_H / cameraAt(clamp01(v.morph)).base).toFixed(5)})` },
       cameraShadow: { el: camShadowRef.current, deps: morph, opacity: morphed },
     };
     // Pestañas: la activa viaja al centro de la burbuja; las demás se apagan antes de quedar recortadas.
@@ -237,7 +266,8 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
         contentB: { el: contentB.current, deps: morph, transform: (v: Values) => translateX(frame(v).bx) },
         contentBInner: { el: contentBInner.current, deps: morph, transform: (v: Values) => translateX(frame(v).bw - bMax) },
         contentBCounter: { el: contentBCounter.current, deps: morph, transform: (v: Values) => translateX(bMax - frame(v).bw) },
-        typing: { el: typingRef.current, deps: morph, opacity: (v: Values) => smooth(span(v.morph, 0.45, 0.95)) },
+        // El texto del buscador aparece cuando la cámara ya está entera en su sitio (no se ve debajo de ella).
+        typing: { el: typingRef.current, deps: morph, opacity: (v: Values) => smooth(span(v.morph, 0.62, 1)) },
       });
     }
     // Refracción SVG (solo Chromium): su mapa depende del ancho y no puede ir al compositor. Solo mientras hay movimiento.
@@ -376,7 +406,11 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
                           tabIndex={hidden ? -1 : 0}
                           aria-hidden={hidden || undefined}
                           onClick={() => {
-                            if (tab.slot !== active) onChange(tab.id as S);
+                            if (tab.slot !== active) {
+                              const next = tab.id as S;
+                              setPicked(next);
+                              startTransition(() => onChange(next));
+                            }
                             else if (searching) closeSearch();
                             else if (shown) expandRef.current?.();
                             else scrollRef.current?.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });

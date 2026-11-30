@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, ChevronLeft, ChevronRight, Crosshair, Heart, Search, Star, X } from 'lucide-react';
 import { GlassButton, GlassGroup } from '@/components/GlassButton';
 import { findBrand } from '@/lib/brands';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { CsfloatFinder, SkinMarket, SkinSuggest, type SkinHit } from '@/components/CsfloatFinder';
 import { DragRow } from '@/components/DragRow';
 import { Modal } from '@/components/Modal';
@@ -22,7 +22,8 @@ import { api } from '@/lib/api';
 import { activatePush } from '@/lib/device';
 import { formatAgo, formatDay, formatNumber, formatPct } from '@/lib/format';
 import { marketDisplay, marketMark, marketMoney, marketReady, marketToEur, MarketCurrency, useMarketCode, useRescaleAmounts } from '@/lib/marketCurrency';
-import { glide, quickOut, softSpring } from '@/lib/motion';
+import { glide, softSpring } from '@/lib/motion';
+import { springEase } from '@/components/dock/dock-motion';
 import { cn } from '@/lib/utils';
 import { LineRangeTabs, lineDays, type LineRangeId } from '@/components/LineRanges';
 import { CashChart, type LinePoint } from '@/views/Wallets';
@@ -168,11 +169,8 @@ function quietWarning(warning: string | null | undefined) {
   return warning === '429' || /^429\b/.test(warning) || /ha respondido \d+/.test(warning);
 }
 
-const shift = {
-  enter: (d: number) => ({ opacity: 0, x: 32 * d, scale: 0.985 }),
-  center: { opacity: 1, x: 0, scale: 1 },
-  exit: (d: number) => ({ opacity: 0, x: -24 * d, scale: 0.985, transition: quickOut }),
-};
+/** Muelle de la entrada de una pantalla de Mercado (D078): sin salida, la anterior se sustituye en el mismo fotograma. */
+const STAGE_SPRING = { stiffness: 170, damping: 24, mass: 1 };
 
 function byMove(items: MarketTapeItem[], filter: TapeFilter): MarketTapeItem[] {
   if (filter === 'all') return items;
@@ -1197,7 +1195,8 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollMemo = useRef(new Map<string, number>());
   const scrollNext = useRef<number | null>(null);
-  const instantExit = useRef(false);
+  /** La primera pantalla de Mercado entra con la de la sección (Shell); solo se anima a partir del primer cambio. */
+  const stageMoved = useRef(false);
 
   useEffect(() => {
     if (!focusListing) return;
@@ -1302,9 +1301,25 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
   // entra en el DOM (tras la salida de la anterior) y se reintenta unos fotogramas mientras la lista crece.
   const stageKey = asset ? `asset:${asset.key}` : skinDesk ? `skin:${skinDesk.name}:${skinDesk.paintIndex ?? ''}` : market;
   const scrollFrame = useRef(0);
+  const stageNode = useRef<HTMLDivElement | null>(null);
+  const stageAt = useRef(0);
   const placeStage = (node: HTMLDivElement | null) => {
-    if (node) stageRef.current = node;
     if (!node) return;
+    if (node !== stageNode.current) {
+      // Pantalla nueva de Mercado (D078): entra con WAAPI (compositor). Con Motion, en un Android medio la opacidad
+      // se quedaba a medias ~0,5 s mientras el hilo principal montaba la lista.
+      const first = stageNode.current == null;
+      stageNode.current = node;
+      stageAt.current = performance.now();
+      if (!first && stageMoved.current && !stillMotion()) {
+        const d = dir.current;
+        if (!asset) {
+          const { duration, easing } = springEase(STAGE_SPRING);
+          node.animate([{ transform: `translate3d(${28 * d}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration, easing });
+        }
+        node.animate([{ opacity: asset ? 0 : 0.25 }, { opacity: 1 }], { duration: asset ? 220 : 260, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' });
+      }
+    }
     const scroller = node.closest<HTMLElement>('.app-scroll');
     const target = scrollNext.current;
     scrollNext.current = null;
@@ -1318,22 +1333,20 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
     apply();
   };
   useEffect(() => () => window.cancelAnimationFrame(scrollFrame.current), []);
-  const stageRef = useRef<HTMLDivElement | null>(null);
+  // Cambio de pantalla dentro de Mercado (D078): se prepara en segundo plano (startTransition). Mientras la nueva se
+  // monta, la actual sigue en su sitio y el móvil sigue pintando; al estar lista, se sustituye en el mismo fotograma
+  // (scroll ya colocado) y entra con su movimiento. Antes, la actual salía primero y después había un hueco en
+  // blanco mientras se montaba la nueva (~0,3 s en un Android medio).
+  const go = (change: () => void) => {
+    stageMoved.current = true;
+    startTransition(change);
+  };
   const remember = (to: number | null) => {
     const scroller = rootRef.current?.closest<HTMLElement>('.app-scroll');
     if (scroller) scrollMemo.current.set(stageKey, scroller.scrollTop);
     scrollNext.current = to;
-    // Entrar desde media página (portada → Cripto, lista → detalle): el contenedor sube a su sitio YA, en el mismo
-    // toque, y la pantalla que se va se desplaza lo mismo hacia arriba para quedarse quieta donde estaba mientras
-    // sale. Antes salía a media página y, al terminar, la nueva (con su carga) aparecía ahí y saltaba arriba.
-    const stage = stageRef.current;
-    if (!scroller || !stage || to == null) return;
-    const delta = scroller.scrollTop - to;
-    if (Math.abs(delta) < 1) return;
-    const base = parseFloat(getComputedStyle(stage).marginTop) || 0;
-    stage.style.marginTop = `${base - delta}px`;
-    scroller.scrollTop = to;
   };
+
 
   if (error && !data) return <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{error}</p>;
   if (!data) return <MarketSkeleton />;
@@ -1374,7 +1387,10 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
   const tile = tiles.find((row) => row.id === market);
   const look = MARKET_LOOK[market];
   const gamePack = games.find((game) => game.id === market);
-  const pageItems: MarketTapeItem[] = page?.items ?? (pageFailed || market === 'crypto' ? legacy[market] || [] : []);
+  // Cripto ya no enseña primero la lista del tablero: al llegar la del catálogo se reordenaba y entraban filas a
+  // media pantalla (D078). Ahora espera a la suya (precargada al tocar la tarjeta) con el esqueleto.
+  const pageItems: MarketTapeItem[] = page?.items ?? (pageFailed ? legacy[market] || [] : []);
+  const rowsQuiet = stageAt.current > 0 && performance.now() - stageAt.current > 450;
   const loadingPage = !isGame && market !== 'all' && !page && !pageFailed && pageItems.length === 0;
   const categoryItems = isGame ? gamePack?.raw || [] : pageItems;
   const keepRow = (item: MarketTapeItem) => matches(needle, [item.name, item.symbol, displaySymbol(item.symbol), item.sourceLabel, (item as MarketCatalogItem).sub]);
@@ -1394,49 +1410,60 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
   const openAsset = (item: MarketTapeItem) => {
     remember(0);
     dir.current = 1;
-    instantExit.current = true;
     const meta = item as MarketCatalogItem;
-    setAsset({ kind: item.kind, key: item.key, name: item.name, symbol: item.symbol, image: item.image, priceEur: item.priceEur, changePct: item.changePct, changeLabel: item.changeLabel, sparkline: item.sparkline, sourceLabel: item.sourceLabel, fetchedAt: item.fetchedAt, stale: item.stale, sub: meta.sub });
+    go(() => setAsset({ kind: item.kind, key: item.key, name: item.name, symbol: item.symbol, image: item.image, priceEur: item.priceEur, changePct: item.changePct, changeLabel: item.changeLabel, sparkline: item.sparkline, sourceLabel: item.sourceLabel, fetchedAt: item.fetchedAt, stale: item.stale, sub: meta.sub }));
+  };
+  // Precarga de la categoría al apoyar el dedo en su tarjeta (~0,1 s antes del clic): la lista suele estar lista al entrar.
+  const warm = (id: string) => {
+    if (id === 'all' || GAME_MARKETS.has(id)) return;
+    void cachedApi<MarketCatalogPage>(`/api/market/catalog?group=${id}`, { maxAge: 60_000 }).catch(() => undefined);
   };
   const enter = (id: string) => {
+    warm(id);
     remember(0);
     dir.current = 1;
-    instantExit.current = false;
     const target = tiles.find((row) => row.id === id);
     const titleHit = Boolean(target && needle && fold(`${target.title} ${MARKET_LOOK[id]?.hint || ''}`).includes(fold(needle)));
-    if (needle && titleHit) setQuery('');
-    setTapeFilter('all');
-    setSkinDesk(null);
-    setWearPick('all');
-    setMarket(id);
+    go(() => {
+      if (needle && titleHit) setQuery('');
+      setTapeFilter('all');
+      setSkinDesk(null);
+      setWearPick('all');
+      setMarket(id);
+    });
   };
   const back = () => {
     dir.current = -1;
-    instantExit.current = false;
     if (asset) {
       scrollNext.current = scrollMemo.current.get(market) ?? 0;
-      setAsset(null);
+      go(() => setAsset(null));
       return;
     }
     if (skinDesk) {
       scrollNext.current = scrollMemo.current.get('cs2') ?? 0;
-      setSkinDesk(null);
-      setWearPick('all');
-      setQuery('');
-      setMarket('cs2');
+      go(() => {
+        setSkinDesk(null);
+        setWearPick('all');
+        setQuery('');
+        setMarket('cs2');
+      });
       return;
     }
     scrollNext.current = scrollMemo.current.get('all') ?? 0;
-    setMarket('all');
-    setTapeFilter('all');
+    go(() => {
+      setMarket('all');
+      setTapeFilter('all');
+    });
   };
   const openSkin = (hit: SkinHit, wear: string | null) => {
     remember(0);
     dir.current = market === 'cs2' ? dir.current : 1;
-    setAsset(null);
-    setMarket('cs2');
-    setSkinDesk(hit);
-    setWearPick(wear && hit.wears.some((row) => row.wear === wear) ? wear : 'all');
+    go(() => {
+      setAsset(null);
+      setMarket('cs2');
+      setSkinDesk(hit);
+      setWearPick(wear && hit.wears.some((row) => row.wear === wear) ? wear : 'all');
+    });
   };
 
   // Búsqueda desde la portada: lo que sigues, los mercados y el catálogo (sin precio hasta abrirlo).
@@ -1453,11 +1480,6 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
   const knownTape = [...Object.values(legacy).flat(), ...(page?.items || []), ...followed];
   // Lista → detalle: la lista se va al instante (el vuelo de logo, nombre y precio da la continuidad);
   // en el resto de pasos, el desplazamiento lateral de siempre.
-  const variants = {
-    enter: (d: number) => (asset ? { opacity: 0 } : shift.enter(d)),
-    center: shift.center,
-    exit: (d: number) => (instantExit.current ? { opacity: 0, transition: { duration: 0 } } : shift.exit(d)),
-  };
 
   return (
     <div ref={rootRef} className="relative mx-auto min-w-0 max-w-3xl space-y-5">
@@ -1547,16 +1569,9 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
           />
         </Modal>
       )}
-      <AnimatePresence mode="wait" initial={false} custom={dir.current}>
-        <motion.div
+      <div
           key={stageKey}
           ref={placeStage}
-          custom={dir.current}
-          variants={variants}
-          initial={still ? false : 'enter'}
-          animate="center"
-          exit={still ? undefined : 'exit'}
-          transition={softSpring}
           className="space-y-5"
         >
           {asset ? (
@@ -1619,7 +1634,7 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
                 {tiles.length > 0 ? (
                   <section aria-label="Mercados">
                     <SectionTitle title="Mercados" detail={catalog ? `${tiles.reduce((sum, row) => sum + row.total, 0)} valores en ${tiles.length} mercados` : undefined} />
-                    <MarketTiles tiles={tiles} onEnter={enter} />
+                    <MarketTiles tiles={tiles} onEnter={enter} onWarm={warm} />
                   </section>
                 ) : (
                   <EmptyNote>El mercado no ha respondido todavía.</EmptyNote>
@@ -1654,15 +1669,14 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
               ) : shown.length === 0 ? (
                 <EmptyNote>{filtered ? 'Nada coincide en esta categoría.' : pageFailed ? 'Esta categoría no ha respondido. Prueba en un momento.' : page?.loading ? 'Pidiendo los precios de esta categoría…' : 'Todavía no hay precios en esta categoría.'}</EmptyNote>
               ) : (
-                <AssetList items={shown} follows={follows} onOpen={openAsset} grouped={!filtered && shown.some((item) => Boolean((item as MarketCatalogItem).sub))} />
+                <AssetList items={shown} follows={follows} onOpen={openAsset} quiet={rowsQuiet} grouped={!filtered && shown.some((item) => Boolean((item as MarketCatalogItem).sub))} />
               )}
               {page && page.items.length < page.total && !page.loading && !filtered && (
                 <p className="text-[12px] font-medium text-slate-500 dark:text-slate-400">{page.total - page.items.length} de {page.total} sin precio ahora mismo: el proveedor no los ha devuelto.</p>
               )}
             </>
           )}
-        </motion.div>
-      </AnimatePresence>
+        </div>
     </div>
   );
 }

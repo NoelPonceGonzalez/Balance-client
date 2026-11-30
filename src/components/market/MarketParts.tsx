@@ -203,8 +203,10 @@ function FollowMarks({ follow }: { follow?: MarketFollowed }) {
 /** Cuántas filas entran con movimiento: el resto aparece quieto (no se animan listas enteras). */
 const MOVING_ROWS = 10;
 
-export function AssetRow({ item, follow, index = 0, detail, onOpen }: {
+export function AssetRow({ item, follow, index = 0, detail, onOpen, quiet = false }: {
   item: MarketTapeItem;
+  /** Sin entrada animada: filas que llegan cuando la lista ya se está viendo (D078). */
+  quiet?: boolean;
   follow?: MarketFollowed;
   index?: number;
   /** Segunda línea propia (p. ej. «En cartera · OKX»); por defecto, el símbolo. */
@@ -212,7 +214,7 @@ export function AssetRow({ item, follow, index = 0, detail, onOpen }: {
   onOpen: (item: MarketTapeItem) => void;
 }) {
   const still = stillMotion();
-  const moving = !still && index < MOVING_ROWS;
+  const moving = !still && !quiet && index < MOVING_ROWS;
   const up = (item.changePct ?? 0) > 0;
   const game = item.kind === 'cs2' || item.kind === 'tf2';
   const old = item.stale && item.fetchedAt ? ` · de ${formatAgo(item.fetchedAt)}` : '';
@@ -254,7 +256,7 @@ export function AssetRow({ item, follow, index = 0, detail, onOpen }: {
 }
 
 /** Lista de activos; con `grouped`, por subgrupo (Europa / América / Asia, Metales / Energía…). */
-export function AssetList({ items, follows, onOpen, grouped = false }: { items: MarketCatalogItem[] | MarketTapeItem[]; follows: FollowMap; onOpen: (item: MarketTapeItem) => void; grouped?: boolean }) {
+export function AssetList({ items, follows, onOpen, grouped = false, quiet = false }: { items: MarketCatalogItem[] | MarketTapeItem[]; follows: FollowMap; onOpen: (item: MarketTapeItem) => void; grouped?: boolean; quiet?: boolean }) {
   const groups = useMemo(() => {
     if (!grouped) return [{ title: '', rows: items as MarketCatalogItem[] }];
     const out: { title: string; rows: MarketCatalogItem[] }[] = [];
@@ -275,7 +277,7 @@ export function AssetList({ items, follows, onOpen, grouped = false }: { items: 
         <section key={group.title || 'all'} aria-label={group.title || undefined}>
           {group.title && <h3 className="px-0.5 pb-1 text-[13px] font-semibold text-slate-500 dark:text-slate-400">{group.title}</h3>}
           <div className="divide-y divide-slate-200/70 dark:divide-white/[0.08]">
-            {group.rows.map((item) => <AssetRow key={item.key} item={item} follow={follows.get(item.key)} index={index++} onOpen={onOpen} />)}
+            {group.rows.map((item) => <AssetRow key={item.key} item={item} follow={follows.get(item.key)} index={index++} onOpen={onOpen} quiet={quiet} />)}
           </div>
         </section>
       ))}
@@ -320,7 +322,7 @@ export const MARKET_LOOK: Record<string, TileLook> = {
 
 export type MarketTile = MarketCatalogGroupSummary & { image?: string | null };
 
-export function MarketTiles({ tiles, onEnter }: { tiles: MarketTile[]; onEnter: (id: string) => void }) {
+export function MarketTiles({ tiles, onEnter, onWarm }: { tiles: MarketTile[]; onEnter: (id: string) => void; onWarm?: (id: string) => void }) {
   const still = stillMotion();
   return (
     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -333,6 +335,7 @@ export function MarketTiles({ tiles, onEnter }: { tiles: MarketTile[]; onEnter: 
             key={tile.id}
             type="button"
             onClick={() => onEnter(tile.id)}
+            onPointerDown={onWarm ? () => onWarm(tile.id) : undefined}
             style={still || index > 11 ? undefined : { animationDelay: `${Math.min(index, 11) * 20}ms` }}
             className={cn(!still && index <= 11 && 'market-row-in', "market-press flex min-h-[96px] flex-col justify-between rounded-[20px] bg-white p-3.5 text-left ring-1 ring-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/30 dark:bg-white/[0.06] dark:ring-white/[0.06] dark:focus-visible:ring-white/40")}
           >

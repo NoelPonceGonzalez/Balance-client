@@ -38,6 +38,13 @@ export function useDockShift(scrollRef: RefObject<HTMLElement | null>, section: 
     let last = scroller.scrollTop;
     let run = 0;
     let finger = false;
+    // Recorrido disponible: se mide al cambiar de tamaño, no en cada evento de scroll (D079). Leer scrollHeight en el
+    // scroll obligaba al navegador a recalcular estilos y maquetación mientras el dock se animaba (~100 ms de hilo
+    // principal por gesto en un Android barato).
+    let room = scroller.scrollHeight - scroller.clientHeight;
+    const measure = new ResizeObserver(() => { room = scroller.scrollHeight - scroller.clientHeight; });
+    measure.observe(scroller);
+    if (scroller.firstElementChild) measure.observe(scroller.firstElementChild);
     const set = (next: boolean) => {
       if (next === state) return;
       state = next;
@@ -52,7 +59,6 @@ export function useDockShift(scrollRef: RefObject<HTMLElement | null>, section: 
       const dy = y - last;
       last = y;
       if (finger || !narrow.matches) return;
-      const room = scroller.scrollHeight - scroller.clientHeight;
       if (y <= TOP_ZONE || room < minRoom) {
         run = 0;
         set(false);
@@ -94,6 +100,7 @@ export function useDockShift(scrollRef: RefObject<HTMLElement | null>, section: 
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       narrow.removeEventListener('change', onNarrow);
+      measure.disconnect();
       if (control) control.current = null;
     };
   }, [scrollRef, section, minRoom, enabled, control]);

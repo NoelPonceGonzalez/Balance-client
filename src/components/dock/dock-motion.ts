@@ -33,10 +33,10 @@ export const NAV_SPRING = { stiffness: 80, damping: 15, mass: 1 };
 /** Duración aproximada del gesto del indicador (s), para que el contenido de la pantalla entre al mismo ritmo. */
 export const NAV_SECONDS = 0.5;
 /**
- * Separación / fusión: amortiguamiento crítico (ζ ≈ 1), sin rebote ni frenazo final.
- * ~0,42 s hasta el 99 %: lo bastante largo para leerse como un solo gesto continuo.
+ * Separación / fusión: casi crítico (ζ ≈ 0,98), sin rebote ni frenazo final. D079 (petición del propietario: el
+ * compactar/expandir se veía brusco): 230/30 llegaba al 90 % en ~0,26 s; ahora ~0,36 s y el 99 % en ~0,55 s.
  */
-export const MORPH_SPRING = { stiffness: 230, damping: 30, mass: 1, restDelta: 0.0005, restSpeed: 0.002 };
+export const MORPH_SPRING = { stiffness: 130, damping: 22.4, mass: 1, restDelta: 0.0005, restSpeed: 0.002 };
 /** Pulsación física (la del dock aprobado). */
 export const PRESS_SPRING = { stiffness: 520, damping: 22, mass: 0.6 };
 

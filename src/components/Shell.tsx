@@ -84,7 +84,8 @@ export function Shell({
       [{ transform: `translate3d(${dir * PAGE_SHIFT}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
       { duration, easing },
     );
-    const fade = page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 480, easing: 'cubic-bezier(0.33, 0, 0.2, 1)' });
+    // Empieza ya algo visible: sin fotograma en blanco entre la pantalla que se va y la que llega.
+    const fade = page.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 320, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' });
     return () => {
       slide.cancel();
       fade.cancel();
