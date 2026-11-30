@@ -239,6 +239,12 @@ export interface MarketSignal {
   quoteKey?: string | null;
   maxFloat?: number | null;
   paintSeed?: number | null;
+  /** Variación % del aviso (0 = sin ella) y si la puso el usuario a mano (D050). Solo lectura. */
+  thresholdPct?: number;
+  pctByUser?: boolean;
+  changePct?: number | null;
+  changeLabel?: string;
+  fetchedAt?: string | null;
 }
 
 export interface PurchaseWatch {

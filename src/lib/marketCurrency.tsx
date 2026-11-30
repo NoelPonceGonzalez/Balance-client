@@ -51,9 +51,10 @@ export function marketMoney(value: number | null | undefined): string {
   return format.format(shown);
 }
 
-export function marketDisplay(eur: number): string {
+export function marketDisplay(eur: number, digits = 2): string {
   const shown = dollars() ? eur * current.usdPerEur : eur;
-  return String(Math.round(shown * 100) / 100);
+  const scale = 10 ** digits;
+  return String(Math.round(shown * scale) / scale);
 }
 
 export function marketToEur(amount: number): number {

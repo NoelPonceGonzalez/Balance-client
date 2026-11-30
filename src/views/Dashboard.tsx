@@ -1953,7 +1953,7 @@ export function Dashboard({ heroMs, home, books }: { heroMs: number; home: numbe
                 invested: side.invested,
                 gain: side.gain,
                 icon: side.icon,
-                items: side.items.map((item) => ({ id: item.id || undefined, label: item.label, eur: item.eur, detail: item.detail, image: item.image || skinArt(item.label), costEur: item.costEur ?? null, group: item.group, moves: item.moves || [] })),
+                items: side.items.map((item) => ({ id: item.id || undefined, label: item.label, eur: item.eur, detail: item.detail, image: item.image || skinArt(item.label), costEur: item.costEur ?? null, group: item.group, moves: item.moves || [], quantity: item.quantity })),
               })),
             })), extraWallet(data.extras)]}
             onSaved={load}

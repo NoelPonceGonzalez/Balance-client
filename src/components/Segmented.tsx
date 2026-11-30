@@ -2,11 +2,15 @@
  * Selector segmentado con indicador compartido (Bloque B). Mismo lenguaje que los rangos del Resumen:
  * texto sereno, pastilla que viaja de una opción a otra con `softSpring`, sin movimiento si se reduce.
  */
+import { memo } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { softSpring } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
-export function Segmented<T extends string>({ id, label, options, value, onChange, className }: {
+/** Memorizado (F.2): el indicador es un nodo de proyección y cada render suyo vuelve a medir lo que lo rodea. */
+export const Segmented = memo(SegmentedRow) as typeof SegmentedRow;
+
+function SegmentedRow<T extends string>({ id, label, options, value, onChange, className }: {
   /** Identificador único del indicador (layoutId). */
   id: string;
   label: string;

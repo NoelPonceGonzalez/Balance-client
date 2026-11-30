@@ -28,6 +28,20 @@ export function captureFlip(row: Element | null, pieces?: Partial<Record<Role, E
   pending = Object.keys(rects).length ? { rects, at: performance.now() } : null;
 }
 
+/**
+ * Bloque F.2: una hoja que abre un botón flotante crece desde él. Solo se fija el punto de origen de la escala
+ * que ya hace la hoja (y un poco más de recorrido con la propiedad `scale`, que se suma a la de Motion).
+ */
+export function growFrom(panel: HTMLElement, from: DOMRect | null | undefined) {
+  if (!from || still()) return;
+  const box = panel.getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  const x = Math.min(box.width, Math.max(0, from.left + from.width / 2 - box.left));
+  const y = Math.min(box.height, Math.max(0, from.top + from.height / 2 - box.top));
+  panel.style.transformOrigin = `${Math.round(x)}px ${Math.round(y)}px`;
+  panel.animate([{ scale: '0.94' }, { scale: '1' }], { duration: 300, easing: 'cubic-bezier(0.22, 0.9, 0.24, 1)' });
+}
+
 /** Lanza el vuelo hacia las piezas de `target` (data-flip-to). Una captura solo vale para un vuelo. */
 export function playFlip(target: Element | null) {
   const shot = pending;

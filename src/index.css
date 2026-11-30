@@ -49,7 +49,8 @@
   }
 
   @media (max-width: 639px) {
-    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+    /* Evita el zoom de iOS al enfocar. La cifra protagonista de las hojas (F.2) es mayor de 16 px y no lo necesita. */
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not(.amount-hero),
     select, textarea {
       font-size: 16px !important;
     }

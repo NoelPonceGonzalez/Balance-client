@@ -6,6 +6,7 @@ import { EntrySheet } from '@/components/EntrySheet';
 import { Modal } from '@/components/Modal';
 import { Input } from '@/components/ui/Input';
 import { api } from '@/lib/api';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { AccountRow, MovementRow, PlanBuy, PlanInvest, PlanInvestAsset, PlanRow } from '@/lib/types';
 
@@ -1003,7 +1004,7 @@ export function InvestPlan({ plan, invest, serverReady, coins, focus, showCoins 
       {buying && (
         <EntrySheet
           accounts={coins.accounts.filter((account) => !account.archived).map((account) => ({ id: String(account._id), name: account.name, kind: account.kind, tracking: account.tracking, currency: account.currency, balance: account.balance, pricedOn: account.balanceUpdatedAt || account.updatedAt || null }))}
-          pieces={coins.holdings.map((item) => ({ id: String(item._id), accountId: String(item.accountId), name: item.name }))}
+          pieces={coins.holdings.map((item) => ({ id: String(item._id), accountId: String(item.accountId), name: item.name, symbol: item.symbol || null, assetClass: item.assetClass, held: item.quantity, heldLabel: `${formatNumber(item.quantity, 8)}${item.symbol ? ` ${item.symbol}` : ''}` }))}
           accountId={accountId}
           verb="buy"
           allowed={['buy']}

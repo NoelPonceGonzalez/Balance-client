@@ -34,13 +34,55 @@ function walk(seed: string, end: number, days: number, drift = 0.0006, vol = 0.0
   });
 }
 
+const holdingBase = { currency: 'EUR', eurPerUnit: 1, notes: '', valuedAt: `${TODAY}T09:00:00Z`, priceSource: 'market', followMarket: true, quoteImage: null };
 const holdings = [
-  { _id: 'h-etf', accountId: 'acc-tr', assetClass: 'etf', quantity: 127.5, costBasis: 11_200, quoteSource: 'yahoo', quoteId: 'IWDA.AS', unitMarketValue: 101.42 },
-  { _id: 'h-sp', accountId: 'acc-tr', assetClass: 'etf', quantity: 7.2, costBasis: 3_900, quoteSource: 'yahoo', quoteId: 'CSPX.AS', unitMarketValue: 598.62 },
-  { _id: 'h-aapl', accountId: 'acc-tr', assetClass: 'stock', quantity: 11, costBasis: 2_650, quoteSource: 'yahoo', quoteId: 'AAPL', unitMarketValue: 218.18 },
-  { _id: 'h-btc', accountId: 'acc-okx', assetClass: 'crypto', quantity: 0.0947, costBasis: 5_800, quoteSource: 'coingecko', quoteId: 'bitcoin', unitMarketValue: 78_362 },
-  { _id: 'h-eth', accountId: 'acc-okx', assetClass: 'crypto', quantity: 0.76, costBasis: 2_430, quoteSource: 'coingecko', quoteId: 'ethereum', unitMarketValue: 2_647 },
+  { ...holdingBase, _id: 'h-etf', accountId: 'acc-tr', name: 'MSCI World', symbol: 'IWDA', assetClass: 'etf', quantity: 127.5, costBasis: 11_200, quoteSource: 'yahoo', quoteId: 'IWDA.AS', quoteKey: 'yahoo:IWDA.AS', unitMarketValue: 101.42 },
+  { ...holdingBase, _id: 'h-sp', accountId: 'acc-tr', name: 'S&P 500', symbol: 'CSPX', assetClass: 'etf', quantity: 7.2, costBasis: 3_900, quoteSource: 'yahoo', quoteId: 'CSPX.AS', quoteKey: 'yahoo:CSPX.AS', unitMarketValue: 598.62 },
+  { ...holdingBase, _id: 'h-aapl', accountId: 'acc-tr', name: 'Apple', symbol: 'AAPL', assetClass: 'stock', quantity: 11, costBasis: 2_650, quoteSource: 'yahoo', quoteId: 'AAPL', quoteKey: 'yahoo:AAPL', unitMarketValue: 218.18 },
+  { ...holdingBase, _id: 'h-btc', accountId: 'acc-okx', name: 'Bitcoin', symbol: 'BTC', assetClass: 'crypto', quantity: 0.0947, costBasis: 5_800, quoteSource: 'coingecko', quoteId: 'bitcoin', quoteKey: 'coingecko:bitcoin', unitMarketValue: 78_362 },
+  { ...holdingBase, _id: 'h-eth', accountId: 'acc-okx', name: 'Ethereum', symbol: 'ETH', assetClass: 'crypto', quantity: 0.76, costBasis: 2_430, quoteSource: 'coingecko', quoteId: 'ethereum', quoteKey: 'coingecko:ethereum', unitMarketValue: 2_647 },
 ];
+
+/** Avisos sintéticos (GET /api/market → signals). POST /listen y DELETE /listen/:id los cambian aquí. */
+type PreviewSignal = { id: string; kind: 'precio'; name: string; priceEur: number | null; above: number | null; below: number | null; thresholdPct: number; pctByUser: boolean; note: string; image: null; quoteKey: string; changePct: number | null; changeLabel: string; fetchedAt: string };
+const seen = () => new Date(Date.now() - 45_000).toISOString();
+const signals: PreviewSignal[] = [
+  { id: 'al-tsla', kind: 'precio', name: 'Tesla', priceEur: 212.4, above: 240, below: null, thresholdPct: 0, pctByUser: false, note: 'Escuchando.', image: null, quoteKey: 'yahoo:TSLA', changePct: -3.4, changeLabel: '24 h', fetchedAt: seen() },
+  { id: 'al-btc', kind: 'precio', name: 'Bitcoin', priceEur: 78_362, above: null, below: 70_000, thresholdPct: 3, pctByUser: false, note: 'Escuchando.', image: null, quoteKey: 'coingecko:bitcoin', changePct: 1.84, changeLabel: '24 h', fetchedAt: seen() },
+  { id: 'al-eth', kind: 'precio', name: 'Ethereum', priceEur: 2_647.1, above: null, below: null, thresholdPct: 6, pctByUser: true, note: 'Escuchando.', image: null, quoteKey: 'coingecko:ethereum', changePct: -0.92, changeLabel: '24 h', fetchedAt: seen() },
+];
+const NAMES: Record<string, string> = {};
+
+/** Escrituras de la vista previa que cambian lo que se lee después (avisos). El resto responde { ok: true }. */
+export function previewWriteB(path: string, method: string, body: Record<string, unknown>): unknown | undefined {
+  const url = new URL(path, 'http://preview.local');
+  if (url.pathname === '/api/market/listen' && method === 'POST') {
+    const key = `${body.source}:${body.externalId}`;
+    const all = Object.values(TAPES).flat();
+    const row = all.find((item) => item.key === key);
+    const before = signals.find((item) => item.quoteKey === key);
+    // Como el servidor (F.2): sin `pct`, el porcentaje y su origen se quedan como estaban.
+    const keep = body.pct === undefined;
+    const pct = keep ? before?.thresholdPct ?? 0 : Number(body.pct) || 0;
+    const next: PreviewSignal = {
+      id: before?.id || `al-${Date.now()}`,
+      kind: 'precio', name: row?.name || NAMES[key] || String(body.externalId), priceEur: row?.price ?? previewPrice(key) ?? null,
+      above: (body.above as number | null) ?? null, below: (body.below as number | null) ?? null, thresholdPct: pct, pctByUser: keep ? Boolean(before?.pctByUser) : pct > 0, note: 'Escuchando.', image: null, quoteKey: key,
+      changePct: row?.pct ?? null, changeLabel: '24 h', fetchedAt: new Date(Date.now() - 45_000).toISOString(),
+    };
+    const at = signals.findIndex((item) => item.quoteKey === key);
+    if (at >= 0) signals[at] = next;
+    else signals.push(next);
+    return { ok: true };
+  }
+  if (url.pathname.startsWith('/api/market/listen/') && method === 'DELETE') {
+    const id = decodeURIComponent(url.pathname.slice('/api/market/listen/'.length));
+    const at = signals.findIndex((item) => item.id === id || item.quoteKey === id);
+    if (at >= 0) signals.splice(at, 1);
+    return { ok: true };
+  }
+  return undefined;
+}
 
 type Tape = { key: string; kind: string; name: string; symbol: string; price: number; pct: number };
 /** Claves con el formato real de cotización (coingecko:id, yahoo:SÍMBOLO), como las del servidor y el catálogo. */
@@ -82,7 +124,7 @@ export function previewStar(key: string, on: boolean) {
 function board() {
   // updatedAt fijo respecto a la carga: la vista previa no simula cotizaciones en tiempo real.
   const updatedAt = new Date(Date.now() - 45_000).toISOString();
-  const out: Record<string, unknown> = { updatedAt, warning: null, items: [], pending: [], icons: { cs2: null, tf2: null }, purchases: [], signals: [], tf2: [] };
+  const out: Record<string, unknown> = { updatedAt, warning: null, items: [], pending: [], icons: { cs2: null, tf2: null }, purchases: [], signals: signals.map((row) => ({ ...row })), tf2: [] };
   for (const [field, rows] of Object.entries(TAPES)) out[field] = rows.map((row) => tapeItem(row, updatedAt));
   const all = Object.values(TAPES).flat();
   const keys = [...Object.keys(HELD), ...[...stars].filter((key) => !HELD[key])];

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { DiscardAsk } from '@/components/DiscardAsk';
@@ -106,6 +106,7 @@ export function Modal({
   compact = false,
   entrance = 'sheet',
   onShown,
+  closeRef,
 }: {
   title: string;
   onClose: () => void;
@@ -118,6 +119,8 @@ export function Modal({
   entrance?: 'sheet' | 'fade';
   /** Se llama con el panel ya pintado en su sitio, antes de que el navegador lo enseñe. */
   onShown?: (panel: HTMLElement) => void;
+  /** Cierre con su animación desde dentro (tras guardar): no pregunta por cambios, ya están guardados. */
+  closeRef?: MutableRefObject<(() => void) | null>;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -153,6 +156,7 @@ export function Modal({
     }
     finish();
   };
+  if (closeRef) closeRef.current = finish;
   useEscapeLayer(() => (ask ? setAsk(false) : request()));
 
   useEffect(() => {

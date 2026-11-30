@@ -11,7 +11,7 @@ import { Modal } from '@/components/Modal';
 import { TaxReportPanel } from '@/components/TaxReportPanel';
 import { api, ApiError } from '@/lib/api';
 import { loadMovementPages } from '@/lib/history';
-import { formatDay, formatEur } from '@/lib/format';
+import { formatDay, formatEur, formatNumber } from '@/lib/format';
 import { TYPE_LABEL } from '@/lib/labels';
 import { moveFaces } from '@/lib/move-faces';
 import { verbFromType } from '@/lib/verbs';
@@ -303,18 +303,11 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
     }
   };
 
+  // La hoja pide la confirmación, enseña el error si lo hay y se cierra sola cuando el servidor ha borrado.
   const remove = async () => {
     if (!editing) return;
-    setError('');
-    try {
-      await api(`/api/movements/${editing}`, { method: 'DELETE' });
-      setDraft(null);
-      setEditing(null);
-      setConfirmRemove(false);
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se ha podido eliminar.');
-    }
+    await api(`/api/movements/${editing}`, { method: 'DELETE' });
+    void load().catch(() => {});
   };
 
   const exportCsv = () => {
@@ -476,8 +469,8 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
       )}
       {draft && (
         <EntrySheet
-          accounts={accounts.filter((account) => !account.archived).map((account) => ({ id: docId(account), name: account.name, kind: account.kind, tracking: account.tracking, currency: account.currency, balance: account.balance, pricedOn: account.balanceUpdatedAt || account.updatedAt || null }))}
-          pieces={holdings.map((item) => ({ id: docId(item), accountId: String(item.accountId), name: item.name }))}
+          accounts={accounts.filter((account) => !account.archived).map((account) => ({ id: docId(account), name: account.name, kind: account.kind, tracking: account.tracking, currency: account.currency, balance: account.balance, pricedOn: account.balanceUpdatedAt || account.updatedAt || null, platform: account.platform || account.name }))}
+          pieces={holdings.map((item) => ({ id: docId(item), accountId: String(item.accountId), name: item.name, symbol: item.symbol || null, image: item.quoteImage || null, assetClass: item.assetClass, held: item.quantity, heldLabel: `${formatNumber(item.quantity, 8)}${item.symbol ? ` ${item.symbol}` : ''}` }))}
           accountId={draft.accountId}
           verb={verbFromType(draft.type, draft.direction, draft.holdingId)}
           editing={editing}
@@ -497,7 +490,7 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
           }}
           onClose={() => { setDraft(null); setEditing(null); }}
           onSaved={load}
-          onDelete={editing ? () => { if (confirmRemove) void remove(); else setConfirmRemove(true); } : undefined}
+          onDelete={editing ? remove : undefined}
         />
       )}
     </div>

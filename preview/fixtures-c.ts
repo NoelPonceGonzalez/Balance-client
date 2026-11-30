@@ -110,10 +110,13 @@ export function movements(count: number) {
     const k = Math.floor(rand() * TITLES.length);
     const type = TYPES[k];
     const date = dayOffset(-Math.floor((i / Math.max(1, count)) * Math.min(1_400, count * 1.3)));
+    const amount = round2(type === 'income' ? 200 + rand() * 2_000 : 3 + rand() * 180);
     out.push({
-      _id: `m${i}`, type, date, amount: round2(type === 'income' ? 200 + rand() * 2_000 : 3 + rand() * 180), currency: 'EUR', category: '',
+      _id: `m${i}`, type, date, amount, currency: 'EUR', category: '',
       description: `${TITLES[k]} · sintético`, accountId: type === 'buy' ? 'acc-tr' : 'acc-bank', counterAccountId: type === 'transfer' ? 'acc-okx' : null,
       direction: type === 'income' ? 'in' : 'out', applyToBalances: true, source: 'manual',
+      // Bloque F.2: las compras sintéticas llevan su pieza y su cantidad (para editar con la pieza elegida).
+      ...(type === 'buy' ? { holdingId: 'h-etf', quantity: Math.round((amount / 86) * 10_000) / 10_000 } : {}),
     });
   }
   return out;
@@ -122,12 +125,32 @@ export function movements(count: number) {
 const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
 const ALL = movements(Number(params.get('moves') || 120));
 
+/** Órdenes límite sintéticas: POST /api/limits las añade en espera y /cancel las cancela (nunca se ejecutan aquí). */
+const orders: Record<string, unknown>[] = [
+  { _id: 'lo-1', asset: 'ethereum', spendEur: 300, limitPrice: 2_200, limitCurrency: 'EUR', holdingId: 'h-eth', status: 'open', quantity: null },
+];
+export function previewWriteC(path: string, method: string, body: Record<string, unknown>): unknown | undefined {
+  const url = new URL(path, 'http://preview.local');
+  if (url.pathname === '/api/limits' && method === 'POST') {
+    const order = { _id: `lo-${Date.now()}`, asset: body.asset, spendEur: body.spendEur, limitPrice: body.limitPrice, limitCurrency: body.limitCurrency, holdingId: body.holdingId, status: 'open', quantity: null };
+    orders.unshift(order);
+    return { order };
+  }
+  const cancel = url.pathname.match(/^\/api\/limits\/([^/]+)\/cancel$/);
+  if (cancel && method === 'POST') {
+    const order = orders.find((row) => row._id === cancel[1]);
+    if (order) order.status = 'cancelled';
+    return { order };
+  }
+  return undefined;
+}
+
 export function previewResponseC(path: string): unknown | undefined {
   const url = new URL(path, 'http://preview.local');
   const route = url.pathname;
   if (route === '/api/plans') return { plans };
   if (route === '/api/accounts') return { accounts };
-  if (route === '/api/limits') return { orders: [] };
+  if (route === '/api/limits') return { orders: orders.map((row) => ({ ...row })) };
   if (route === '/api/movements') {
     const q = (url.searchParams.get('q') || '').toLowerCase();
     const from = url.searchParams.get('from') || '';

@@ -42,6 +42,8 @@ export interface CarteraItem {
   group?: string;
   moves?: CarteraMove[];
   boughtOn?: string | null;
+  /** Cantidad apuntada (para orientar en las hojas de compra y venta). */
+  quantity?: number;
 }
 
 export interface CarteraSide {
@@ -753,18 +755,13 @@ function barVerbs(cash: boolean, group: string | null, auto: boolean, kind: stri
   };
 }
 
-function SiteBar({ title, verbs, onPick }: { title: string; verbs: { id: VerbId; label: string }[]; onPick: (id: VerbId) => void }) {
+function SiteBar({ title, verbs, onPick }: { title: string; verbs: { id: VerbId; label: string }[]; onPick: (id: VerbId, from: DOMRect) => void }) {
   const [open, setOpen] = useState(false);
-  const [leaving, setLeaving] = useState<VerbId | null>(null);
   const still = stillMotion();
-  const choose = (id: VerbId) => {
-    if (leaving) return;
-    setLeaving(id);
-    window.setTimeout(() => {
-      setOpen(false);
-      setLeaving(null);
-      onPick(id);
-    }, still ? 0 : 320);
+  // Bloque F.2: la hoja abre en el mismo toque (antes esperaba 320 ms a la animación del botón) y crece desde él.
+  const choose = (id: VerbId, from: DOMRect) => {
+    setOpen(false);
+    onPick(id, from);
   };
   const paint = 'rounded-full bg-slate-950 px-4 py-2.5 text-[15px] font-semibold text-white shadow-[0_10px_28px_rgba(15,23,42,0.18)] dark:bg-white dark:text-slate-950';
   return createPortal(
@@ -776,15 +773,11 @@ function SiteBar({ title, verbs, onPick }: { title: string; verbs: { id: VerbId;
               key={verb.id}
               type="button"
               layout
-              onClick={() => choose(verb.id)}
+              onClick={(event) => choose(verb.id, event.currentTarget.getBoundingClientRect())}
               initial={still ? false : { opacity: 0, y: 16, scale: 0.84 }}
-              animate={{
-                opacity: leaving && leaving !== verb.id ? 0 : 1,
-                y: leaving && leaving !== verb.id ? 8 : 0,
-                scale: leaving === verb.id ? 1.08 : leaving ? 0.92 : 1,
-              }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={still ? undefined : { opacity: 0, y: 12, scale: 0.9, transition: quickOut }}
-              transition={still ? { duration: 0 } : { ...jelly, delay: leaving ? 0 : index * 0.045 }}
+              transition={still ? { duration: 0 } : { ...jelly, delay: index * 0.045 }}
               className={paint}
             >
               {verb.label}
@@ -937,6 +930,7 @@ export function Wallets({ accounts, hidden, beat = 0, openId, paneSlot = null, o
   const [error, setError] = useState('');
   const [entryDraft, setEntryDraft] = useState<EntryDraft | null>(null);
   const [sheet, setSheet] = useState<VerbId | null>(null);
+  const [sheetFrom, setSheetFrom] = useState<DOMRect | null>(null);
   const [entryMore, setEntryMore] = useState(false);
   const [fixedDraft, setFixedDraft] = useState<FixedDraft | null>(null);
   const [ledger, setLedger] = useState<null | 'cash' | 'moves'>(null);
@@ -1892,7 +1886,7 @@ export function Wallets({ accounts, hidden, beat = 0, openId, paneSlot = null, o
       {current && !current.extras && (showCash || showPortfolio) && !entryDraft && !detail && !fixedDraft && !sheet && (
         <SiteBar
           {...barVerbs(showCash, page?.group || null, Boolean(products?.auto), current.kind || 'bank', current.tracking || 'balance')}
-          onPick={setSheet}
+          onPick={(id, from) => { setSheetFrom(from); setSheet(id); }}
         />
       )}
       {sheet && current && !current.extras && (
@@ -1905,8 +1899,18 @@ export function Wallets({ accounts, hidden, beat = 0, openId, paneSlot = null, o
             currency: current.currency || 'EUR',
             balance: current.balance ?? current.cash,
             pricedOn: current.pricedOn,
+            platform: current.logoName,
           }]}
-          pieces={(page && !showCash ? page.items : current.sides.flatMap((side) => side.items)).flatMap((item) => item.id ? [{ id: item.id, accountId: current.key, name: item.label }] : [])}
+          pieces={(page && !showCash ? page.items : current.sides.flatMap((side) => side.items)).flatMap((item) => item.id ? [{
+            id: item.id,
+            accountId: current.key,
+            name: item.label,
+            image: item.image || null,
+            assetClass: item.group || page?.group || null,
+            held: item.quantity ?? null,
+            heldLabel: item.detail && /^\d/.test(item.detail) ? item.detail : item.quantity != null ? formatNumber(item.quantity, 8) : null,
+          }] : [])}
+          origin={sheetFrom}
           accountId={current.key}
           verb={sheet}
           allowed={barVerbs(showCash, page?.group || null, Boolean(products?.auto), current.kind || 'bank', current.tracking || 'balance').verbs.map((item) => item.id)}

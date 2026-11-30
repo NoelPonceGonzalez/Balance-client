@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { CsfloatFinder, SkinMarket, SkinSuggest, type SkinHit } from '@/components/CsfloatFinder';
 import { DragRow } from '@/components/DragRow';
 import { Modal } from '@/components/Modal';
+import { AlertForm, type AlertDraft } from '@/components/market/AlertForm';
 import { markReady, arriveTokenNow } from '@/components/QuietLoad';
 import { Segmented } from '@/components/Segmented';
 import { Bone, ChartBone, RowBones } from '@/components/Skeleton';
@@ -376,7 +377,7 @@ function SavedDesk({ needle }: { needle: string }) {
   );
 }
 type Picked =
-  | { kind: 'quote'; source: 'coingecko' | 'yahoo'; externalId: string; name: string; symbol: string; priceEur: number | null; image: string | null }
+  | { kind: 'quote'; source: 'coingecko' | 'yahoo'; externalId: string; name: string; symbol: string; priceEur: number | null; image: string | null; fetchedAt?: string | null; assetKind?: string }
   | { kind: 'skin'; name: string; wear: string; wears: string[]; image: string | null };
 
 function sameAlert(item: MarketSignal, note: AppNotification): boolean {
@@ -390,6 +391,7 @@ function ruleLine(item: MarketSignal): string {
   const parts = [
     item.above != null ? `Por encima de ${shown(item.above)}` : '',
     item.below != null ? `Por debajo de ${shown(item.below)}` : '',
+    (item.thresholdPct ?? 0) > 0 ? `Se mueve ±${formatPct(item.thresholdPct).replace(/^[+−]/, '')}${item.pctByUser ? '' : ' (antiguo)'}` : '',
     item.maxFloat != null ? `Float hasta ${item.maxFloat}` : '',
     item.paintSeed != null ? `Patrón ${item.paintSeed}` : '',
   ].filter(Boolean);
@@ -454,21 +456,30 @@ function groupAlerts(items: MarketSignal[], catalog: MarketTapeItem[]) {
   });
 }
 
-function AlertDesk({ items, catalog, hashes, market, onChanged }: { items: MarketSignal[]; catalog: MarketTapeItem[]; hashes: Record<string, string>; market: string; onChanged: () => void }) {
+/** Activo desde el que se abren los avisos (detalle): llega elegido por su clave real de cotización. */
+type AlertAsset = { key: string; name: string; symbol: string; image: string | null; priceEur: number | null; fetchedAt?: string | null; kind?: string };
+
+function pickedFrom(asset: AlertAsset | null | undefined): Picked | null {
+  const quote = asset ? quoteOf(asset.key) : null;
+  return asset && quote ? { kind: 'quote', ...quote, name: asset.name, symbol: asset.symbol, priceEur: asset.priceEur, image: asset.image, fetchedAt: asset.fetchedAt ?? null, assetKind: asset.kind } : null;
+}
+
+function AlertDesk({ items, catalog, hashes, market, asset, onChanged }: { items: MarketSignal[]; catalog: MarketTapeItem[]; hashes: Record<string, string>; market: string; asset?: AlertAsset | null; onChanged: () => void }) {
   const openOffer = useOpenOffer();
+  const assetSignal = asset ? items.find((item) => item.kind === 'precio' && item.quoteKey === asset.key) || null : null;
   const [query, setQuery] = useState('');
   const [quotes, setQuotes] = useState<QuoteCandidate[]>([]);
   const [skins, setSkins] = useState<{ name: string; wears: string[]; image: string | null }[]>([]);
-  const [picked, setPicked] = useState<Picked | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(() => (assetSignal ? null : pickedFrom(asset)));
   const [above, setAbove] = useState('');
   const [below, setBelow] = useState('');
   const [note, setNote] = useState('');
   const [phone, setPhone] = useState('');
-  const [history, setHistory] = useState<MarketSignal | null>(null);
+  const [history, setHistory] = useState<MarketSignal | null>(assetSignal);
   const [editing, setEditing] = useState<MarketSignal | null>(null);
   const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState<AppNotification[] | null>(null);
-  const [pane, setPane] = useState<'list' | 'create'>('list');
+  const [pane, setPane] = useState<'list' | 'create'>(() => (!assetSignal && pickedFrom(asset) ? 'create' : 'list'));
   const [createFor, setCreateFor] = useState<CreateKind | null>(() => kindFromMarket(market));
   const [maxFloat, setMaxFloat] = useState('');
   const [pattern, setPattern] = useState('');
@@ -599,14 +610,14 @@ function AlertDesk({ items, catalog, hashes, market, onChanged }: { items: Marke
     onChanged();
   };
 
+  /** Aviso de compra de una skin (CS2). Los de cotización se guardan con `AlertForm` (saveQuoteAlert). */
   const save = async () => {
-    if (!picked || busy) return;
-    const quotePoints = picked.kind === 'quote' && inPoints(picked.externalId);
-    if (!quotePoints && !rateReady()) return;
+    if (!picked || picked.kind !== 'skin' || busy) return;
+    if (!rateReady()) return;
     setNote('');
     setBusy(true);
     try {
-      if (picked.kind === 'skin') {
+      {
         const price = priced(below);
         if (price == null) {
           setNote('Pon el precio por debajo del cual avisar.');
@@ -623,17 +634,6 @@ function AlertDesk({ items, catalog, hashes, market, onChanged }: { items: Marke
           method: 'POST',
           body: JSON.stringify({ label: picked.name.replace(/^★\s*/, ''), marketHashName, below: price, maxFloat: cap, paintSeed: seed }),
         });
-      } else {
-        const high = quotePoints ? amount(above) : priced(above);
-        const low = quotePoints ? amount(below) : priced(below);
-        if (high == null && low == null) {
-          setNote(quotePoints ? 'Pon los puntos por encima, por debajo, o los dos.' : 'Pon un precio por encima, por debajo, o los dos.');
-          return;
-        }
-        await api('/api/market/listen', {
-          method: 'POST',
-          body: JSON.stringify({ source: picked.source, externalId: picked.externalId, above: high, below: low }),
-        });
       }
       finish();
     } catch (err) {
@@ -642,6 +642,26 @@ function AlertDesk({ items, catalog, hashes, market, onChanged }: { items: Marke
       setBusy(false);
     }
   };
+
+  /** Aviso de cotización (crear o cambiar): misma petición que antes; `pct` solo viaja si el usuario lo toca. */
+  const saveQuoteAlert = async (quote: { source: 'coingecko' | 'yahoo'; externalId: string }, draft: AlertDraft, sendPct: boolean) => {
+    const points = inPoints(quote.externalId);
+    if (!points && !marketReady()) throw new Error('El cambio del dólar no ha llegado. Espera un momento y vuelve a guardar.');
+    const toEur = (raw: string) => {
+      const number = Number(raw);
+      return number > 0 ? (points ? number : marketToEur(number)) : null;
+    };
+    const body: Record<string, unknown> = { source: quote.source, externalId: quote.externalId, above: toEur(draft.above), below: toEur(draft.below) };
+    if (sendPct) body.pct = draft.pct === '' ? null : Number(draft.pct);
+    await api('/api/market/listen', { method: 'POST', body: JSON.stringify(body) });
+  };
+  const shownOf = (eur: number | null | undefined, points: boolean) => (eur == null ? null : points ? eur : Number(marketDisplay(eur, eur < 1 ? 6 : 2)));
+  const formatShown = (points: boolean) => (value: number) => (points ? pointText(value) : marketMoney(marketToEur(value)));
+  const draftOf = (signal: MarketSignal | null, points: boolean): AlertDraft => ({
+    above: signal?.above != null ? String(shownOf(signal.above, points)) : '',
+    below: signal?.below != null ? String(shownOf(signal.below, points)) : '',
+    pct: signal?.pctByUser && (signal.thresholdPct ?? 0) > 0 ? String(signal.thresholdPct) : '',
+  });
 
   const saveEdit = async () => {
     if (!editing || busy) return;
@@ -753,8 +773,6 @@ function AlertDesk({ items, catalog, hashes, market, onChanged }: { items: Marke
   const visible = items.filter((item) => !gone.has(`${item.kind}:${item.id}`));
   const editPoints = editing != null && inPoints(null, editing.quoteKey);
   const editUnit = editPoints ? 'puntos' : marketMark();
-  const createPoints = picked?.kind === 'quote' && inPoints(picked.externalId);
-  const createUnit = createPoints ? 'puntos' : marketMark();
   const resultClass = 'flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left text-sm font-semibold hover:bg-slate-50 dark:hover:bg-white/5';
 
   return (
@@ -773,7 +791,28 @@ function AlertDesk({ items, catalog, hashes, market, onChanged }: { items: Marke
         ))}
       </div>
 
-      {pane === 'list' && editing && (
+      {pane === 'list' && editing && editing.kind === 'precio' && editing.quoteKey && quoteOf(editing.quoteKey) && (() => {
+        const quote = quoteOf(editing.quoteKey)!;
+        const points = inPoints(quote.externalId);
+        return (
+          <div className="mt-4 grid gap-3">
+            <button type="button" onClick={() => { setEditing(null); setNote(''); }} className="justify-self-start text-[13px] font-semibold text-slate-600 dark:text-slate-300">Volver</button>
+            <AlertForm
+              key={`edit-${editing.id}-${marketMark()}`}
+              target={{ key: editing.quoteKey, name: editing.name, image: editing.image || null, reference: shownOf(editing.priceEur, points), fetchedAt: editing.fetchedAt ?? null, source: quote.source }}
+              initial={draftOf(editing, points)}
+              existing={{ thresholdPct: editing.thresholdPct ?? 0, pctByUser: Boolean(editing.pctByUser) }}
+              editing
+              unit={points ? 'pts' : marketMark()}
+              format={formatShown(points)}
+              onSave={(draft, sendPct) => saveQuoteAlert(quote, draft, sendPct)}
+              onDone={finish}
+            />
+          </div>
+        );
+      })()}
+
+      {pane === 'list' && editing && !(editing.kind === 'precio' && editing.quoteKey && quoteOf(editing.quoteKey)) && (
         <div className="mt-4 grid gap-3">
           <button type="button" onClick={() => { setEditing(null); setNote(''); }} className="justify-self-start text-[13px] font-semibold text-slate-500">Volver</button>
           <p className="flex items-center gap-3 text-sm font-semibold">
@@ -840,6 +879,7 @@ function AlertDesk({ items, catalog, hashes, market, onChanged }: { items: Marke
             </div>
           ) : (
             <div className="space-y-4">
+              <p className="px-1 text-[13px] font-medium leading-snug text-slate-600 dark:text-slate-400">Avisos que has puesto tú. Los movimientos grandes de lo que tienes o sigues con estrella llegan solos y no se gestionan aquí.</p>
               {groupAlerts(visible, catalog).map((group) => (
                 <section key={group.id} className="space-y-2">
                   <p className="px-1 text-[13px] font-semibold text-slate-500">{group.label} · {group.items.length}</p>
@@ -881,7 +921,30 @@ function AlertDesk({ items, catalog, hashes, market, onChanged }: { items: Marke
         </div>
       )}
 
-      {pane === 'create' && (
+      {pane === 'create' && picked?.kind === 'quote' && (() => {
+        const key = `${picked.source}:${picked.externalId}`;
+        const points = inPoints(picked.externalId);
+        const existing = items.find((item) => item.kind === 'precio' && item.quoteKey === key) || null;
+        const known = catalog.find((item) => item.key === key);
+        return (
+          <div className="mt-4">
+            <AlertForm
+              key={`create-${key}-${marketMark()}`}
+              target={{ key, name: picked.name, symbol: picked.symbol, image: picked.image, kind: picked.assetKind || known?.kind, reference: shownOf(picked.priceEur, points), fetchedAt: picked.fetchedAt ?? known?.fetchedAt ?? existing?.fetchedAt ?? null, source: picked.source }}
+              initial={draftOf(existing, points)}
+              existing={existing ? { thresholdPct: existing.thresholdPct ?? 0, pctByUser: Boolean(existing.pctByUser) } : null}
+              unit={points ? 'pts' : marketMark()}
+              format={formatShown(points)}
+              priceWait={priceWait}
+              onSave={(draft, sendPct) => saveQuoteAlert(picked, draft, sendPct)}
+              onDone={finish}
+              onChangeTarget={fixed.length !== 1 ? () => setPicked(null) : undefined}
+            />
+          </div>
+        );
+      })()}
+
+      {pane === 'create' && picked?.kind !== 'quote' && (
         <div className="mt-4 grid gap-3">
           {!lockedKind && (
             <div className="flex flex-wrap gap-1.5">
@@ -958,30 +1021,22 @@ function AlertDesk({ items, catalog, hashes, market, onChanged }: { items: Marke
           {createFor && picked && (
             <div className="grid gap-3">
               <div className="flex items-center gap-3">
-                <Mark image={picked.image} symbol={picked.name} contain={picked.kind === 'skin'} fallback={picked.kind === 'skin' ? '/platforms/cs2.svg' : null} />
-                <p className="min-w-0 flex-1 text-sm font-semibold">
-                  {picked.name}
-                  {picked.kind === 'quote' ? <span className="mt-0.5 block text-xs font-medium text-slate-400">{picked.priceEur != null ? (createPoints ? pointText(picked.priceEur) : marketMoney(picked.priceEur)) : priceWait ? 'Buscando el precio…' : 'Sin precio ahora'}</span> : null}
-                </p>
+                <Mark image={picked.image} symbol={picked.name} contain fallback="/platforms/cs2.svg" />
+                <p className="min-w-0 flex-1 text-sm font-semibold">{picked.name}</p>
                 {fixed.length !== 1 && (
                   <button type="button" onClick={() => setPicked(null)} className="shrink-0 text-[13px] font-semibold text-slate-500">Cambiar</button>
                 )}
               </div>
-              {picked.kind === 'skin' && picked.wears.length > 0 && (
+              {picked.wears.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {picked.wears.map((wear) => (
                     <button key={wear} type="button" onClick={() => setPicked({ ...picked, wear })} className={cn('rounded-full px-3 py-1 text-xs font-semibold', picked.wear === wear ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950' : 'bg-slate-100 text-slate-500 dark:bg-white/10')}>{wear}</button>
                   ))}
                 </div>
               )}
-              {picked.kind === 'quote' && <Input label={`Avisar si pasa por encima de (${createUnit})`} type="number" min="0" step="any" value={above} onChange={(event) => setAbove(event.target.value)} placeholder="Opcional" />}
-              <Input label={picked.kind === 'skin' ? `Avisar si alguien lo pone por debajo de (${marketMark()})` : `Avisar si baja de (${createUnit})`} type="number" min="0" step="any" value={below} onChange={(event) => setBelow(event.target.value)} placeholder={picked.kind === 'quote' ? 'Opcional' : ''} />
-              {picked.kind === 'skin' && (
-                <>
-                  <Input label="Float máximo" type="number" min="0" max="1" step="0.0001" value={maxFloat} onChange={(event) => setMaxFloat(event.target.value)} placeholder="Opcional" />
-                  <Input label="Patrón" type="number" min="0" max="1000" step="1" value={pattern} onChange={(event) => setPattern(event.target.value)} placeholder="Opcional" />
-                </>
-              )}
+              <Input label={`Avisar si alguien lo pone por debajo de (${marketMark()})`} type="number" min="0" step="any" value={below} onChange={(event) => setBelow(event.target.value)} />
+              <Input label="Float máximo" type="number" min="0" max="1" step="0.0001" value={maxFloat} onChange={(event) => setMaxFloat(event.target.value)} placeholder="Opcional" />
+              <Input label="Patrón" type="number" min="0" max="1000" step="1" value={pattern} onChange={(event) => setPattern(event.target.value)} placeholder="Opcional" />
               <Button type="button" disabled={busy} onClick={() => void save()}>{busy ? 'Guardando…' : 'Crear aviso'}</Button>
             </div>
           )}
@@ -1130,6 +1185,8 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
   const [wearPick, setWearPick] = useState('all');
   const [tapeFilter, setTapeFilter] = useState<TapeFilter>('all');
   const [desk, setDesk] = useState<'saved' | 'alerts' | 'csfloat' | null>(focusListing ? 'csfloat' : null);
+  /** Activo con el que se abrieron los avisos (desde su detalle); null desde la campana o la portada. */
+  const [alertFor, setAlertFor] = useState<AssetOpen | null>(null);
   const [csDirty, setCsDirty] = useState(false);
   const [listingFocus, setListingFocus] = useState<string | null>(focusListing || null);
   const [moverSide, setMoverSide] = useState<'bolsa' | 'cripto' | null>(null);
@@ -1422,7 +1479,7 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
               <button type="button" aria-label="Me interesa" title="Me interesa" onClick={() => setDesk('saved')} className={cn('grid h-8 w-8 place-items-center rounded-full transition-colors active:bg-white/40', desk === 'saved' ? 'text-slate-950 dark:text-white' : 'text-slate-600 dark:text-slate-300')}>
                 <Heart size={16} aria-hidden />
               </button>
-              <button type="button" aria-label={signals.length ? `Avisos: ${signals.length} activos` : 'Avisos'} title="Avisos" onClick={() => setDesk('alerts')} className={cn('relative grid h-8 w-8 place-items-center rounded-full transition-colors active:bg-white/40', desk === 'alerts' ? 'text-slate-950 dark:text-white' : 'text-slate-600 dark:text-slate-300')}>
+              <button type="button" aria-label={signals.length ? `Avisos: ${signals.length} activos` : 'Avisos'} title="Avisos" onClick={() => { setAlertFor(null); setDesk('alerts'); }} className={cn('relative grid h-8 w-8 place-items-center rounded-full transition-colors active:bg-white/40', desk === 'alerts' ? 'text-slate-950 dark:text-white' : 'text-slate-600 dark:text-slate-300')}>
                 <Bell size={16} aria-hidden />
                 {signals.length > 0 && <span aria-hidden className="absolute right-0.5 top-0.5 grid h-[15px] min-w-[15px] place-items-center rounded-full bg-slate-950 px-1 text-[10px] font-bold leading-none text-white dark:bg-white dark:text-slate-950">{signals.length}</span>}
               </button>
@@ -1467,12 +1524,13 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
         </Modal>
       )}
       {desk === 'alerts' && (
-        <Modal title="Avisos" onClose={() => setDesk(null)}>
+        <Modal title={alertFor && !signals.some((signal) => signal.quoteKey === alertFor.key) ? 'Crear aviso' : 'Avisos'} onClose={() => { setDesk(null); setAlertFor(null); }}>
           <AlertDesk
             items={signals}
             catalog={knownTape}
             hashes={Object.fromEntries((data.purchases || []).flatMap((row) => (row.hash ? [[row.id, row.hash] as const] : [])))}
             market={asset ? affinityOf(asset as unknown as MarketTapeItem) || market : market}
+            asset={alertFor ? { key: alertFor.key, name: alertFor.name, symbol: alertFor.symbol, image: alertFor.image, priceEur: alertFor.priceEur, fetchedAt: alertFor.fetchedAt ?? null, kind: alertFor.kind } : null}
             onChanged={load}
           />
         </Modal>
@@ -1495,7 +1553,7 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
               follow={follows.get(asset.key) ?? null}
               alerts={assetAlerts}
               onStar={isFollowable(asset.kind, asset.key) ? (on) => star(asset.key, on) : undefined}
-              onAlerts={() => setDesk('alerts')}
+              onAlerts={() => { setAlertFor(asset); setDesk('alerts'); }}
             />
           ) : market === 'all' ? (
             needle ? (
@@ -1545,7 +1603,7 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
                     </div>
                   </section>
                 )}
-                <AlertsEntry count={signals.length} onOpen={() => setDesk('alerts')} />
+                <AlertsEntry count={signals.length} onOpen={() => { setAlertFor(null); setDesk('alerts'); }} />
                 {tiles.length > 0 ? (
                   <section aria-label="Mercados">
                     <SectionTitle title="Mercados" detail={catalog ? `${tiles.reduce((sum, row) => sum + row.total, 0)} valores en ${tiles.length} mercados` : undefined} />

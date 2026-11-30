@@ -19,8 +19,8 @@ import { Settings } from '@/views/Settings';
 import type { User } from '@/lib/types';
 import { installSquish } from '@/lib/squish';
 import { CameraLayer, useCameraPreload } from '@/components/CameraLayer';
-import { previewResponseB, previewStar } from './fixtures-b';
-import { previewResponseC } from './fixtures-c';
+import { previewResponseB, previewStar, previewWriteB } from './fixtures-b';
+import { previewResponseC, previewWriteC } from './fixtures-c';
 
 const params = new URLSearchParams(location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
@@ -28,7 +28,8 @@ const slow = Number(params.get('slow') || 60);
 
 const net: { path: string; at: number }[] = [];
 const prof = { commits: 0, ms: 0 };
-Object.assign(window, { __net: net, __prof: prof });
+const writes: { path: string; method: string; body: Record<string, unknown>; at: number }[] = [];
+Object.assign(window, { __net: net, __prof: prof, __writes: writes });
 
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -36,6 +37,33 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (!path.startsWith('/api')) return realFetch(input, init);
   net.push({ path, at: Math.round(performance.now()) });
   const method = (init?.method || 'GET').toUpperCase();
+  // Bloque F.2: escrituras registradas (window.__writes) para contar envíos; ?saveFail=500|net falla las
+  // escrituras de formularios, ?dup=1 contesta «duplicado» al primer movimiento y ?saveSlow=ms las retrasa.
+  if (method !== 'GET') {
+    const sent = (() => { try { return JSON.parse(String(init?.body || '{}')) as Record<string, unknown>; } catch { return {}; } })();
+    writes.push({ path, method, body: sent, at: Math.round(performance.now()) });
+    const form = /^\/api\/(movements|limits|market\/listen)/.test(path);
+    const saveSlow = Number(params.get('saveSlow') || 0);
+    if (form && saveSlow) await new Promise((resolve) => setTimeout(resolve, saveSlow));
+    const saveFail = params.get('saveFail');
+    if (form && saveFail === 'net') {
+      await new Promise((resolve) => setTimeout(resolve, slow));
+      throw new TypeError('Failed to fetch');
+    }
+    if (form && saveFail) {
+      await new Promise((resolve) => setTimeout(resolve, slow));
+      return new Response(JSON.stringify({ error: 'El servidor no ha podido guardarlo (simulado).' }), { status: Number(saveFail) || 500, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (params.get('dup') === '1' && path === '/api/movements' && method === 'POST' && !sent.confirmDuplicate) {
+      await new Promise((resolve) => setTimeout(resolve, slow));
+      return new Response(JSON.stringify({ error: 'Ya hay un movimiento con la misma cuenta, fecha, importe y descripción.', code: 'duplicate' }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+    }
+    const written = previewWriteB(path, method, sent) ?? previewWriteC(path, method, sent);
+    if (written !== undefined) {
+      await new Promise((resolve) => setTimeout(resolve, slow));
+      return new Response(JSON.stringify(written), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+  }
   let body = (method === 'GET' ? previewResponseC(path) : undefined) ?? previewResponseB(path, method);
   if (path === '/api/market/star' && method === 'POST') {
     const sent = JSON.parse(String(init?.body || '{}')) as { source: string; externalId: string; on?: boolean };
