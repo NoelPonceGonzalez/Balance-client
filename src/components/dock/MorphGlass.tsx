@@ -48,11 +48,11 @@ const num = (style: CSSStyleDeclaration, name: string, fallback: number) => {
   return Number.isFinite(value) ? value : fallback;
 };
 
-/** Mapas fijos para una altura: círculo (cantos) y cápsula de h+2 (su columna central es la franja). */
-function capsuleMaps(h: number) {
+/** Mapas fijos: la cápsula entera de ancho W (base) y el círculo cuya mitad derecha sigue al canto derecho. */
+function capsuleMaps(W: number, h: number) {
   const r = Math.floor(h / 2);
   const bezel = Math.max(6, Math.round(h * 0.42)); // mismo bisel que GlassLens para una cápsula
-  return { cap: displacementMap(h, h, r, bezel), bar: displacementMap(h + 2, h, r, bezel) };
+  return { cap: displacementMap(h, h, r, bezel), full: displacementMap(W, h, r, bezel) };
 }
 
 /** Variables ópticas del tema: se leen al montar y al cambiar de tema (nunca por fotograma). */
@@ -130,7 +130,6 @@ export const MorphGlass = memo(function MorphGlass({ span, height, pressed = fal
   const drwinRef = useRef<HTMLDivElement>(null);
   const drboxRef = useRef<HTMLDivElement>(null);
   const capRightRef = useRef<SVGFEOffsetElement>(null);
-  const middleRef = useRef<SVGFETileElement>(null);
   const optics = useOptics(opticsRef);
   const refract = canRefract && optics ? optics : null;
 
@@ -193,7 +192,6 @@ export const MorphGlass = memo(function MorphGlass({ span, height, pressed = fal
         // La óptica ocupa [0, w] en sus coordenadas: el canto izquierdo es fijo y el derecho sigue a w.
         capRightRef.current?.setAttribute('dx', String(right - h));
         capRightRef.current?.setAttribute('x', String(right - half));
-        middleRef.current?.setAttribute('width', String(Math.max(1, right - 2 * half)));
       },
     };
     handle.current.refract(shownW.current);
@@ -202,7 +200,7 @@ export const MorphGlass = memo(function MorphGlass({ span, height, pressed = fal
     };
   }, [handle, W, h, half, refract]);
 
-  const maps = refract ? capsuleMaps(h) : null;
+  const maps = refract ? capsuleMaps(W, h) : null;
   const scale = (refract?.strength ?? 0) * 2;
   const edge = cn('liquid-glass absolute left-0 rounded-full', pressed && 'is-pressed');
 
@@ -212,17 +210,14 @@ export const MorphGlass = memo(function MorphGlass({ span, height, pressed = fal
         <svg width="0" height="0" focusable="false" className="pointer-events-none absolute h-0 w-0 overflow-hidden">
           <filter id={id} x="0" y="0" width={W} height={h} filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
             <feGaussianBlur in="SourceGraphic" stdDeviation={refract.blur} edgeMode="duplicate" result="soft" />
-            <feFlood floodColor="rgb(128,128,128)" result="neutral" />
+            {/* Base fija (canto izquierdo y franja de la cápsula entera) y encima solo el canto derecho, que se mueve.
+                Nada de la base cambia por fotograma: Chromium no siempre vuelve a pintar un feTile cuyo ancho cambia y
+                en movimiento dejaba un bloque sin refracción con bordes rectos (rayas verticales). */}
+            <feImage href={maps.full} x="0" y="0" width={W} height={h} preserveAspectRatio="none" result="full" />
             <feImage href={maps.cap} x="0" y="0" width={h} height={h} preserveAspectRatio="none" result="cap" />
-            <feOffset in="cap" dx="0" dy="0" x="0" y="0" width={half} height={h} result="capL" />
             <feOffset ref={capRightRef} in="cap" dx={W - h} dy="0" x={W - half} y="0" width={half} height={h} result="capR" />
-            <feImage href={maps.bar} x="0" y="0" width={h + 2} height={h} preserveAspectRatio="none" result="bar" />
-            <feOffset in="bar" dx="0" dy="0" x={half} y="0" width="1" height={h} result="column" />
-            <feTile ref={middleRef} in="column" x={half} y="0" width={Math.max(1, W - 2 * half)} height={h} result="middle" />
             <feMerge result="map">
-              <feMergeNode in="neutral" />
-              <feMergeNode in="middle" />
-              <feMergeNode in="capL" />
+              <feMergeNode in="full" />
               <feMergeNode in="capR" />
             </feMerge>
             {refract.dispersion > 0 ? (

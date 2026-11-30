@@ -40,6 +40,12 @@ const TABS = [
 
 const slotOf = (section: string) => TABS.find((tab) => tab.id === section)?.slot ?? -1;
 const HALF = GLASS_H / 2;
+/**
+ * La refracción se pinta desde el hilo principal y llega a pantalla uno o varios fotogramas después que la forma, que va
+ * en el compositor. Si su mapa se quedara corto, su canto derecho redondeado se vería dentro del cristal como rayas
+ * verticales: se usa el mayor ancho que tendrá la forma en los próximos 150 ms (en reposo, el ancho exacto).
+ */
+const REFRACT_LEAD = [25, 50, 75, 100, 125, 150];
 
 /** Teclado: el mismo muelle de antes para subir el dock o esconderlo. */
 const KEYBOARD_SPRING = { stiffness: 420, damping: 40, mass: 0.9 };
@@ -236,9 +242,10 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
     // Refracción SVG (solo Chromium): su mapa depende del ancho y no puede ir al compositor. Solo mientras hay movimiento.
     engine.onFrame = canRefract
       ? (v) => {
-        const f = frame(v);
-        glassA.current?.refract(f.aw);
-        if (withSearch) glassB.current?.refract(f.bw);
+        const now = performance.now();
+        const ahead = [frame(v), ...REFRACT_LEAD.map((lead) => frame(engine.values(now + lead)))];
+        glassA.current?.refract(Math.max(...ahead.map((f) => f.aw)));
+        if (withSearch) glassB.current?.refract(Math.max(...ahead.map((f) => f.bw)));
       }
       : null;
     engine.replace(tracks);
