@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 import { rankedOffers, watchListings, watchOfferSkips } from '@/components/OfferNotice';
 import { useOpenOffer } from '@/components/offer-focus';
 import type { AppNotification, DashboardData } from '@/lib/types';
-import { useHideChrome } from '@/components/Shell';
+import { useHideChrome, useShellActions } from '@/components/Shell';
 import { LineRangeTabs, inLineRange, type LineRangeId } from '@/components/LineRanges';
 import { CashChart, Wallets, type LinePoint } from '@/views/Wallets';
 import { SkinSearch, wearName, type SkinPhase } from '@/components/SkinSearch';
@@ -994,15 +994,19 @@ function ResumenBar({ scroll, view, onView, worth, hidden }: { scroll: MotionVal
   const line = useTransform(scroll, [64, 104], [0, 1]);
   const small = useTransform(scroll, [64, 104], [0, 1]);
   const rise = useTransform(scroll, [64, 104], [still ? 0 : 8, 0]);
+  const actions = useShellActions();
   return (
     <div className="sticky -top-2 z-30 -mx-3 px-3 sm:-mx-4 sm:px-4 md:-mx-8 md:px-8">
       <motion.div aria-hidden style={{ opacity: veil }} className="pointer-events-none absolute inset-0 bg-[var(--resumen-bg)]" />
       <motion.div aria-hidden style={{ opacity: line }} className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-slate-200/80 dark:bg-white/10" />
       <div className="relative flex h-12 items-center justify-between gap-3">
         <ScopeTabs value={view} onChange={onView} />
-        <motion.span aria-hidden style={{ opacity: small, y: rise }} className="whitespace-nowrap text-[15px] font-semibold tabular-nums tracking-tight text-slate-950 dark:text-white">
-          {worth == null ? '' : hidden ? '*****' : formatEur(worth)}
-        </motion.span>
+        <div className="flex min-w-0 items-center gap-1">
+          <motion.span aria-hidden style={{ opacity: small, y: rise }} className="min-w-0 truncate whitespace-nowrap text-[15px] font-semibold tabular-nums tracking-tight text-slate-950 dark:text-white">
+            {worth == null ? '' : hidden ? '*****' : formatEur(worth)}
+          </motion.span>
+          {actions}
+        </div>
       </div>
     </div>
   );

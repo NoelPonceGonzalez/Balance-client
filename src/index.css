@@ -546,9 +546,8 @@ html[data-surface='resumen'] div:has(> main.app-scroll) {
 }
 
 /* ───────── Dock: cristal en dos capas (D025) ─────────
-   El dock separa el material aprobado en dos capas con la misma clase .liquid-glass
-   (components/dock/GlassCapsule.tsx): «optics» lleva solo el fondo refractado y el tinte, con tamaño fijo
-   y recortada con clip-path; «sheen» lleva reflejos, canto, grosor y sombras con el ancho real.
+   El dock separa el material aprobado en capas con la misma clase .liquid-glass
+   (components/dock/MorphGlass.tsx): «optics» lleva solo el fondo refractado y el tinte, con tamaño fijo.
    Solo reparte propiedades; no modifica ninguna regla del bloque Liquid Glass. */
 :root .liquid-glass[data-part='optics'] {
   box-shadow: none;
@@ -558,10 +557,54 @@ html[data-surface='resumen'] div:has(> main.app-scroll) {
 .liquid-glass[data-part='optics']::after {
   content: none;
 }
-.liquid-glass[data-part='sheen'] {
+/* Dock en el compositor (D072, components/dock/MorphGlass.tsx): el material se reparte en «optics» (fondo
+   refractado + tinte), «velo» (solo el reflejo ::before, escalado en X) y «edge» (canto, grosor, reflejos internos
+   y sombra; la sombra exterior es la del propio material). Ninguna regla del bloque Liquid Glass cambia. */
+.liquid-glass[data-part='velo'],
+.liquid-glass[data-part='edge'] {
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+.liquid-glass[data-part='velo'] {
+  box-shadow: none;
+  transition: none;
+}
+.liquid-glass[data-part='velo']::after,
+.liquid-glass[data-part='edge']::before {
+  content: none;
+}
+/* Sombra exterior del cristal del dock mientras cambia de forma (en reposo la lleva la pieza entera del material):
+   las dos piezas de canto no la pintan; la pintan dos piezas de sombra fundidas con máscaras. */
+.dock-drop {
+  box-shadow: var(--glass-shadow);
+}
+[data-glass-window] > .liquid-glass[data-part='edge'] {
+  --glass-shadow: 0 0 #0000;
+}
+/* Capas del cristal que solo se mueven con transform: se promocionan de antemano (sin texto dentro). */
+[data-glass],
+[data-glass] [data-glass-window],
+[data-glass] [data-glass-layer],
+[data-glass] .liquid-glass[data-part='velo'],
+[data-glass] .liquid-glass[data-part='edge'],
+[data-glass] .dock-drop {
+  will-change: transform;
+}
+/* Cámara del dock: la pulsación va en una capa interior, con transición CSS (compositor). */
+.dock-cam-face {
+  transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.dock-cam:active .dock-cam-face {
+  transform: scale(0.92);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-cam-face {
+    transition: none;
+  }
+  .dock-cam:active .dock-cam-face {
+    transform: none;
+  }
 }
 
 /* Buscador del dock: sin la «x» nativa (el dock pone la suya) ni decoración de type=search. */

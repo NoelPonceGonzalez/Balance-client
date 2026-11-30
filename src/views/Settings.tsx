@@ -1,3 +1,4 @@
+import { InstallApp } from '@/components/InstallApp';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { AppLock } from '@/components/AppLock';
@@ -229,6 +230,9 @@ export function Settings({
       </div>
 
       {error && <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{error}</p>}
+
+      {/* Descargar la app: antes en la barra superior; solo aparece si aún no está instalada. */}
+      <InstallApp />
 
       <PlanOffer username={user.username} />
 

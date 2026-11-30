@@ -1,10 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dock } from '@/components/dock/Dock';
 import { DockSearchProvider } from '@/components/dock/dock-search';
 import { LayoutDashboard, Target, Settings, ArrowLeftRight, LineChart } from 'lucide-react';
 import { FixedCheck } from '@/components/FixedCheck';
 import { OfferNotice } from '@/components/OfferNotice';
-import { InstallApp } from '@/components/InstallApp';
 import { NotificationsBell } from '@/components/NotificationsBell';
 import { OfferFocusContext } from '@/components/offer-focus';
 import { cn } from '@/lib/utils';
@@ -20,6 +19,15 @@ const ITEMS = [
 export type Section = (typeof ITEMS)[number]['id'] | 'settings';
 
 const ChromeHidden = createContext<(hidden: boolean) => void>(() => {});
+
+/**
+ * Campana y Ajustes. Sin barra superior (petición del propietario, 2026-11-30): el Resumen los coloca a la derecha
+ * de su barra fija (General / Cartera), así siguen a mano al hacer scroll y no tapan nada.
+ */
+const ShellActions = createContext<ReactNode>(null);
+export function useShellActions() {
+  return useContext(ShellActions);
+}
 
 /** Oculta la barra de Balance mientras se está dentro de una cartera. */
 export function useHideChrome() {
@@ -150,34 +158,33 @@ export function Shell({
     };
   }, [section]);
 
+  const onDue = useCallback((quoteKey: string) => { setDueKey(quoteKey); setDueNonce((value) => value + 1); }, []);
+  const actions = useMemo(() => (
+    <div className="flex shrink-0 items-center gap-0.5">
+      <NotificationsBell align="right" onPlan={onPlan} onListing={onListing} onOffer={setFocusedOffer} onDue={onDue} />
+      <button
+        type="button"
+        onClick={() => onChange('settings')}
+        className="rounded-full p-2 text-slate-500 transition-colors hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+        aria-label="Ajustes"
+      >
+        <Settings size={19} />
+      </button>
+    </div>
+  ), [onPlan, onListing, onDue, onChange]);
+
   return (
     <ChromeHidden.Provider value={hideChrome}>
     <OfferFocusContext.Provider value={setFocusedOffer}>
     <DockSearchProvider scope={section}>
     <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--app-bg)] text-[var(--app-text)]">
-      <header aria-hidden={bare} style={section === 'market' || section === 'plans' ? { background: 'var(--app-bg)' } : undefined} className={cn('relative z-10 grid shrink-0 transition-[grid-template-rows,opacity] duration-300 ease-out', bare ? 'pointer-events-none grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100')}>
-        <div className="min-h-0 overflow-hidden">
-          <div className="flex items-center justify-end gap-0.5 px-3 pb-1 pt-[max(0.35rem,env(safe-area-inset-top))] md:px-8">
-            <InstallApp compact />
-            {section !== 'market' && <NotificationsBell align="right" onPlan={onPlan} onListing={onListing} onOffer={setFocusedOffer} onDue={(quoteKey) => { setDueKey(quoteKey); setDueNonce((value) => value + 1); }} />}
-            {section !== 'market' && (
-            <button
-              type="button"
-              onClick={() => onChange('settings')}
-              className={cn('rounded-full p-2', section === 'settings' ? 'text-slate-900 dark:text-white' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200')}
-              aria-label="Ajustes"
-            >
-              <Settings size={18} />
-            </button>
-            )}
-          </div>
-        </div>
-      </header>
       <FixedCheck nonce={dueNonce} focusKey={dueKey} onSettled={onSettled} />
       <OfferNotice focused={focusedOffer} onFocusedClose={() => setFocusedOffer(null)} />
-      <main ref={scrollRef} className={cn('app-scroll relative z-10 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-2 sm:px-4 md:px-8', bare && 'pt-[max(0.75rem,env(safe-area-inset-top))]')}>
-        <div ref={bandRef} className="min-w-0 origin-top">
-          {children}
+      {/* Sin barra superior (petición del propietario, 2026-11-30): la campana y Ajustes viven en la barra fija del
+          Resumen (useShellActions) y la descarga de la app en Ajustes. El contenido empieza bajo la zona segura. */}
+      <main ref={scrollRef} className="app-scroll relative z-10 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4 md:px-8">
+        <div ref={bandRef} className="relative min-w-0 origin-top">
+          <ShellActions.Provider value={bare ? null : actions}>{children}</ShellActions.Provider>
         </div>
       </main>
       <Dock section={section} onChange={onChange} onTicket={onTicket} scrollRef={scrollRef} />

@@ -1,21 +1,27 @@
 /**
  * Dock flotante de Balance: superficie Liquid Glass viva.
  *
- *   Glass Material      → .liquid-glass + GlassCapsule (mismo material aprobado, en dos capas)
- *   Glass Geometry      → GlassCapsule: solo transforms y clip-path por fotograma, ninguna capa cambia de tamaño
- *   Navigation Motion   → dock-motion.ts: muelles morph / slot / press y geometría pura
- *   Context Controller  → useDockShift (scroll, histéresis, teclado) + dock-search.tsx (buscador único)
+ *   Glass Material      → .liquid-glass + MorphGlass (mismo material aprobado, repartido en capas)
+ *   Glass Geometry      → MorphGlass: la forma cambia de ancho solo con transforms (doble ventana), sin recortes
+ *                         ni anchos por fotograma
+ *   Navigation Motion   → dock-motion.ts (muelles morph / slot / press y geometría pura) + dock-engine.ts, que
+ *                         convierte cada muelle en Web Animations de transform y opacity: el compositor las
+ *                         reproduce a la frecuencia de la pantalla aunque el hilo principal esté ocupado (móvil)
+ *   Context Controller  → useDockShift (scroll, histéresis) + dock-search.tsx (buscador único) + teclado
  *
  * Estado normal: cápsula centrada con cinco iconos sin etiquetas, cámara central e indicador de cristal.
  * Al bajar (o al tocar la pestaña activa): la cápsula se recoge en la burbuja de la pestaña activa, el
  * buscador nace de su canto y la cámara viaja a la derecha. Al subir o tocar la burbuja: fusión inversa
- * desde cualquier punto. React solo vuelve a pintar al cruzar umbrales; cada fotograma va por MotionValues.
+ * desde cualquier punto, conservando la velocidad. React solo vuelve a pintar al cruzar umbrales; en ese
+ * momento se calculan una vez los fotogramas y no se vuelve a tocar el hilo principal hasta el siguiente cambio.
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { motion, useMotionValue, useReducedMotion, useSpring, useTransform, type MotionValue } from 'motion/react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useReducedMotion } from 'motion/react';
 import { ArrowLeftRight, Camera, LayoutDashboard, LineChart, Search, Target, X } from 'lucide-react';
+import { canRefract } from '@/components/LiquidGlass';
 import { dockRoomFor, useDockShift } from '@/components/dock-shift';
-import { GlassCapsule } from '@/components/dock/GlassCapsule';
+import { MorphGlass, type GlassHandle } from '@/components/dock/MorphGlass';
+import { DockAnimator, px, type Track, type Values } from '@/components/dock/dock-engine';
 import { useDockSearchControl } from '@/components/dock/dock-search';
 import {
   GLASS_H, INDICATOR, MORPH_SPRING, NAV_SPRING, PRESS_SPRING,
@@ -34,7 +40,13 @@ const TABS = [
 
 const slotOf = (section: string) => TABS.find((tab) => tab.id === section)?.slot ?? -1;
 const HALF = GLASS_H / 2;
-const roundClip = (hidden: number) => `inset(0px ${Math.max(0, hidden).toFixed(2)}px 0px 0px round ${HALF}px)`;
+
+/** Teclado: el mismo muelle de antes para subir el dock o esconderlo. */
+const KEYBOARD_SPRING = { stiffness: 420, damping: 40, mass: 0.9 };
+const LIFT_SPRING = { ...KEYBOARD_SPRING, restDelta: 0.3, restSpeed: 3 };
+const HIDE_SPRING = { ...KEYBOARD_SPRING, restDelta: 0.002, restSpeed: 0.02 };
+/** Por debajo de esto no es un teclado en pantalla (barras del navegador, zoom). */
+const MIN_KEYBOARD = 140;
 
 /** Altura del teclado en pantalla (visualViewport). 0 si no hay teclado. */
 function useKeyboardInset(): number {
@@ -54,8 +66,32 @@ function useKeyboardInset(): number {
       view.removeEventListener('scroll', read);
     };
   }, []);
-  return inset > 140 ? inset : 0;
+  return inset > MIN_KEYBOARD ? inset : 0;
 }
+
+/**
+ * Altura del teclado de la última vez (por orientación), para subir el dock en el mismo instante del toque en vez de
+ * esperar al evento de visualViewport (que en iOS llega al final de la animación del teclado). Si no se conoce, se espera.
+ */
+const keyboardKey = () => `balance.dock.keyboard.${window.innerWidth > window.innerHeight ? 'landscape' : 'portrait'}`;
+function readKeyboardGuess(): number {
+  if (typeof window === 'undefined' || !window.matchMedia?.('(pointer: coarse)').matches) return 0;
+  try {
+    const value = Number(window.localStorage.getItem(keyboardKey()));
+    return Number.isFinite(value) && value > MIN_KEYBOARD && value < window.innerHeight ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+function storeKeyboardGuess(value: number) {
+  try {
+    window.localStorage.setItem(keyboardKey(), String(Math.round(value)));
+  } catch {
+    /* almacenamiento no disponible: se vuelve a esperar al evento */
+  }
+}
+
+const translateX = (value: number) => `translateX(${px(value)})`;
 
 export function Dock<S extends DockSection>({ section, onChange, onTicket, scrollRef }: {
   section: S;
@@ -92,71 +128,134 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
     return () => watch.disconnect();
   }, []);
 
-  // Muelles: interrumpibles, conservan la velocidad al invertir la dirección.
-  const morph = useSpring(0, MORPH_SPRING);
-  const slot = useSpring(Math.max(0, active), NAV_SPRING);
-  const press = useSpring(0, PRESS_SPRING);
-  const boxW = useMotionValue(0);
-  const search = useMotionValue(withSearch ? 1 : 0);
+  // Muelles (mismos parámetros que antes), reproducidos en el compositor.
+  const [engine] = useState(() => new DockAnimator(
+    { morph: MORPH_SPRING, slot: NAV_SPRING, press: PRESS_SPRING },
+    { morph: shown ? 1 : 0, slot: Math.max(0, active), press: 0 },
+  ));
+  useEffect(() => () => engine.dispose(), [engine]);
+
+  const glassA = useRef<GlassHandle | null>(null);
+  const glassB = useRef<GlassHandle | null>(null);
+  const contentA = useRef<HTMLDivElement>(null);
+  const contentAInner = useRef<HTMLDivElement>(null);
+  const contentACounter = useRef<HTMLDivElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const contentB = useRef<HTMLDivElement>(null);
+  const contentBInner = useRef<HTMLDivElement>(null);
+  const contentBCounter = useRef<HTMLDivElement>(null);
+  const typingRef = useRef<HTMLSpanElement>(null);
+  const camRef = useRef<HTMLButtonElement>(null);
+  const camIconRef = useRef<HTMLSpanElement>(null);
+  const camShadowRef = useRef<HTMLSpanElement>(null);
   const travelFrom = useRef(Math.max(0, active));
-  useLayoutEffect(() => { if (width) boxW.set(width); }, [width, boxW]);
-  useEffect(() => {
-    if (active < 0) return;
-    travelFrom.current = slot.get();
-    if (reduceMotion) slot.jump(active);
-    else slot.set(active);
-  }, [active, reduceMotion, slot]);
-  useEffect(() => {
-    if (reduceMotion) morph.jump(shown ? 1 : 0);
-    else morph.set(shown ? 1 : 0);
-  }, [shown, reduceMotion, morph]);
-  useLayoutEffect(() => { search.set(withSearch ? 1 : 0); }, [withSearch, search]);
+  const lastActive = useRef(active);
 
-  const [pressed, setPressed] = useState(false);
-  useEffect(() => { press.set(pressed && !reduceMotion ? 1 : 0); }, [pressed, reduceMotion, press]);
+  // Al cruzar un umbral (o cambiar de pestaña, de pantalla o de tamaño): nuevos objetivos y un solo cálculo.
+  useLayoutEffect(() => {
+    const A = glassA.current;
+    if (!width || !A) return;
+    const B = withSearch ? glassB.current : null;
+    const capW = capsuleWidth(width, withSearch);
+    const bMax = searchMax(width);
+    const frame = (v: Values) => dockFrame(v.morph, width, withSearch);
+    const morphed = (v: Values) => clamp01(v.morph);
 
-  const frame = (pick: (f: ReturnType<typeof dockFrame>, t: number) => number) =>
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    useTransform([morph, boxW, search] as MotionValue<number>[], ([p, w, q]: number[]) => pick(dockFrame(p, w, q > 0.5), clamp01(p)));
-
-  const ax = frame((f) => f.ax);
-  const aw = frame((f) => f.aw);
-  const bx = frame((f) => f.bx);
-  const bw = frame((f) => f.bw);
-  const typing = useTransform(morph, (p) => smooth(span(p, 0.45, 0.95)));
-  const camD = frame((f) => f.camD);
-  const camX = frame((f) => f.camX - f.camD / 2);
-  const camY = frame((f) => (GLASS_H - f.camD) / 2);
-  const camScale = useTransform(camD, (d) => d / GLASS_H);
-  const camIcon = useTransform(camD, (d) => GLASS_H / d);
-  const camShadow = useTransform(morph, (p) => `0 10px 24px -10px rgb(15 23 42 / ${(0.5 * clamp01(p)).toFixed(3)})`);
-  const capW = capsuleWidth(width || 390, withSearch);
-  const bMax = searchMax(width || 390);
-  const contentClip = frame((f) => f.capW - f.aw);
-  const contentClipPath = useTransform(contentClip, roundClip);
-  const bClip = useTransform([bw, boxW] as MotionValue<number>[], ([w, cw]: number[]) => roundClip(searchMax(cw) - w));
-
-  // Deformación sutil y determinista: campana durante la separación, hundimiento al pulsar.
-  const glassScaleX = useTransform([press, morph] as MotionValue<number>[], ([pr, p]: number[]) => (1 - 0.015 * pr) * (1 + 0.018 * bell(p)));
-  const glassScaleY = useTransform([press, morph] as MotionValue<number>[], ([pr, p]: number[]) => (1 - 0.035 * pr) * (1 - 0.03 * bell(p)));
-
-  // Indicador: viaja con el muelle de referencia y se estira en campana según el recorrido.
-  const indX = useTransform([slot, morph, boxW, search] as MotionValue<number>[], ([s, p, cw, q]: number[]) => lerp(slotCenter(s, capsuleWidth(cw, q > 0.5)), HALF, clamp01(p)) - INDICATOR / 2);
-  // El indicador se apaga mientras la burbuja aún es ancha (antes: del 50 % al 100 % del recorrido). Así nunca queda,
-  // medio transparente, dentro de una burbuja estrecha, donde sus dos cantos parecían dos rayas en medio. Solo tiempos.
-  const indOpacity = useTransform(morph, (p) => (active < 0 ? 0 : 1 - smooth(span(p, 0.15, 0.55))));
-  const travel = useTransform(slot, (s) => {
+    if (active !== lastActive.current) {
+      travelFrom.current = engine.values().slot;
+      lastActive.current = active;
+    }
+    engine.retarget('morph', shown ? 1 : 0, reduceMotion);
+    if (active >= 0) engine.retarget('slot', active, reduceMotion);
     const total = Math.abs(active - travelFrom.current);
-    return total < 0.01 ? 0 : bell(1 - Math.abs(active - s) / total) * Math.min(1, total / 2);
-  });
-  const indScaleX = useTransform(travel, (k) => 1 + 0.16 * k);
-  const indScaleY = useTransform(travel, (k) => 1 - 0.12 * k);
+    const travel = (s: number) => (total < 0.01 ? 0 : bell(1 - Math.abs(active - s) / total) * Math.min(1, total / 2));
+    const fadeOut = (v: Values) => smooth(span(v.morph, 0, 0.45));
+    const morph = ['morph'];
 
+    const tracks: Record<string, Track> = {
+      // Cristal A: cápsula → burbuja, con la deformación sutil de siempre (campana al separarse, hundimiento al pulsar).
+      ...A.tracks('glassA', (v) => {
+        const f = frame(v);
+        return {
+          x: f.ax,
+          w: f.aw,
+          sx: (1 - 0.015 * v.press) * (1 + 0.018 * bell(v.morph)),
+          sy: (1 - 0.035 * v.press) * (1 - 0.03 * bell(v.morph)),
+        };
+      }, ['morph', 'press']),
+      // Contenido de A: misma doble ventana, sin deformarse.
+      contentA: { el: contentA.current, deps: morph, transform: (v) => translateX(frame(v).ax) },
+      contentAInner: { el: contentAInner.current, deps: morph, transform: (v) => translateX(frame(v).aw - capW) },
+      contentACounter: { el: contentACounter.current, deps: morph, transform: (v) => translateX(capW - frame(v).aw) },
+      // Indicador: viaja con el muelle de referencia, se estira en campana según el recorrido y se apaga al recogerse.
+      indicator: {
+        el: indicatorRef.current,
+        deps: ['morph', 'slot'],
+        transform: (v) => {
+          const k = travel(v.slot);
+          const x = lerp(slotCenter(v.slot, capW), HALF, morphed(v)) - INDICATOR / 2;
+          return `translateX(${px(x)}) scale(${(1 + 0.16 * k).toFixed(4)}, ${(1 - 0.12 * k).toFixed(4)})`;
+        },
+        opacity: (v) => (active < 0 ? 0 : 1 - smooth(span(v.morph, 0.15, 0.55))),
+      },
+      // Cámara: del centro de la cápsula a su posición independiente.
+      camera: {
+        el: camRef.current,
+        deps: morph,
+        transform: (v) => {
+          const f = frame(v);
+          return `translate(${px(f.camX - f.camD / 2)}, ${px((GLASS_H - f.camD) / 2)}) scale(${(f.camD / GLASS_H).toFixed(5)})`;
+        },
+      },
+      cameraIcon: { el: camIconRef.current, deps: morph, transform: (v) => `scale(${(GLASS_H / frame(v).camD).toFixed(5)})` },
+      cameraShadow: { el: camShadowRef.current, deps: morph, opacity: morphed },
+    };
+    // Pestañas: la activa viaja al centro de la burbuja; las demás se apagan antes de quedar recortadas.
+    TABS.forEach((tab, index) => {
+      const isActive = tab.slot === active;
+      const home = slotCenter(tab.slot, capW);
+      tracks[`tab${index}`] = {
+        el: tabRefs.current[index],
+        deps: morph,
+        transform: (v) => {
+          const x = (isActive ? lerp(home, HALF, morphed(v)) : home) - HALF;
+          return `translateX(${px(x)}) scale(${(isActive ? 1 : 1 - 0.2 * fadeOut(v)).toFixed(4)})`;
+        },
+        opacity: (v) => (isActive ? 1 : 1 - fadeOut(v)),
+      };
+    });
+    if (B) {
+      Object.assign(tracks, B.tracks('glassB', (v) => { const f = frame(v); return { x: f.bx, w: f.bw }; }, morph), {
+        contentB: { el: contentB.current, deps: morph, transform: (v: Values) => translateX(frame(v).bx) },
+        contentBInner: { el: contentBInner.current, deps: morph, transform: (v: Values) => translateX(frame(v).bw - bMax) },
+        contentBCounter: { el: contentBCounter.current, deps: morph, transform: (v: Values) => translateX(bMax - frame(v).bw) },
+        typing: { el: typingRef.current, deps: morph, opacity: (v: Values) => smooth(span(v.morph, 0.45, 0.95)) },
+      });
+    }
+    // Refracción SVG (solo Chromium): su mapa depende del ancho y no puede ir al compositor. Solo mientras hay movimiento.
+    engine.onFrame = canRefract
+      ? (v) => {
+        const f = frame(v);
+        glassA.current?.refract(f.aw);
+        if (withSearch) glassB.current?.refract(f.bw);
+      }
+      : null;
+    engine.replace(tracks);
+    engine.plan();
+  }, [engine, width, withSearch, active, shown, reduceMotion]);
+
+  // Pulsación física: hundimiento con su muelle (solo la pista del cristal A) y algo más de luz en el material.
+  const [pressed, setPressed] = useState(false);
+  const press = (down: boolean) => {
+    setPressed(down);
+    engine.set('press', down && !reduceMotion ? 1 : 0, reduceMotion);
+  };
   const pressHandlers = {
-    onPointerDown: () => setPressed(true),
-    onPointerUp: () => setPressed(false),
-    onPointerCancel: () => setPressed(false),
-    onPointerLeave: () => setPressed(false),
+    onPointerDown: () => press(true),
+    onPointerUp: () => press(false),
+    onPointerCancel: () => press(false),
+    onPointerLeave: () => press(false),
   };
 
   // Abrir el buscador: foco dentro del mismo gesto (iOS solo abre el teclado así) y composición contextual.
@@ -192,168 +291,164 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
     return () => window.removeEventListener('keydown', onKey);
   }, [openSearch, withSearch]);
 
-  const lift = keyboard && focused ? -keyboard : 0;
+  // Teclado: una sola animación translateY. Sube en el mismo instante del foco con la altura conocida y se corrige
+  // (desde su posición y velocidad reales) cuando visualViewport informa de la altura exacta.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [keys] = useState(() => new DockAnimator({ lift: LIFT_SPRING, hide: HIDE_SPRING }, { lift: 0, hide: 0 }));
+  useEffect(() => () => keys.dispose(), [keys]);
+  const hideDistance = useRef(0);
+  useLayoutEffect(() => {
+    keys.replace({
+      wrap: {
+        el: wrapRef.current,
+        transform: (v) => `translateY(${px(v.lift + clamp01(v.hide) * hideDistance.current)})`,
+        opacity: (v) => 1 - clamp01(v.hide),
+      },
+    });
+  }, [keys]);
+  useEffect(() => { if (keyboard > 0) storeKeyboardGuess(keyboard); }, [keyboard]);
+  const [guess, setGuess] = useState(0);
+  useEffect(() => {
+    if (!focused) { setGuess(0); return; }
+    setGuess(readKeyboardGuess());
+    // Teclado físico (iPad, escritorio táctil): si no aparece ninguno, no se queda subido con la altura recordada.
+    const late = window.setTimeout(() => setGuess(0), 1200);
+    return () => window.clearTimeout(late);
+  }, [focused]);
+  const lift = focused ? -(keyboard || guess) : 0;
   const hide = keyboard > 0 && !focused;
+  useLayoutEffect(() => {
+    if (wrapRef.current) hideDistance.current = wrapRef.current.offsetHeight * 1.3;
+    const moved = keys.retarget('lift', lift, reduceMotion);
+    const hid = keys.retarget('hide', hide ? 1 : 0, reduceMotion);
+    if (moved || hid) keys.plan();
+  }, [keys, lift, hide, reduceMotion]);
+
+  const capW = capsuleWidth(width || 390, withSearch);
+  const bMax = searchMax(width || 390);
 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40">
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[var(--app-bg)]/25 via-[var(--app-bg)]/5 to-transparent" />
-      <motion.div
+      <div
+        ref={wrapRef}
         data-dock
         data-compact={shown ? '' : undefined}
         className="relative px-4 pb-[max(0.85rem,env(safe-area-inset-bottom))] pt-2"
-        initial={false}
-        animate={hide ? { y: '130%', opacity: 0 } : { y: lift, opacity: 1 }}
-        transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 40, mass: 0.9 }}
         aria-hidden={hide || undefined}
       >
         <nav ref={boxRef} aria-label="Navegación" className="relative mx-auto w-full max-w-md" style={{ height: GLASS_H }}>
           {width > 0 && (
             <>
               {/* Cristal B (buscador) debajo de la cápsula: nace de su canto al separarse. */}
-              <SearchGlass x={bx} width={bw} opacity={search} span={bMax} />
+              {withSearch && <MorphGlass handle={glassB} span={bMax} height={GLASS_H} />}
               {/* Cristal A: cápsula → burbuja. Mismo material en todo el recorrido. */}
-              <GlassCapsule x={ax} width={aw} height={GLASS_H} span={capW} scaleX={glassScaleX} scaleY={glassScaleY} pressed={pressed} />
+              <MorphGlass handle={glassA} span={capW} height={GLASS_H} pressed={pressed} />
 
-              {/* Contenido de A: recortado a su forma (clip-path, sin cambiar de tamaño). Nunca se deforma. */}
-              <motion.div className="absolute left-0 top-0" style={{ x: ax, width: capW, height: GLASS_H, clipPath: contentClipPath }} {...pressHandlers}>
-                {active >= 0 && (
-                  <motion.span aria-hidden className="pointer-events-none absolute left-0" style={{ x: indX, top: (GLASS_H - INDICATOR) / 2, width: INDICATOR, height: INDICATOR, opacity: indOpacity, scaleX: indScaleX, scaleY: indScaleY }}>
-                    <span className="glass-indicator absolute inset-0 rounded-full" />
-                  </motion.span>
-                )}
-                {TABS.map((tab) => (
-                  <TabButton
-                    key={tab.id}
-                    tab={tab}
-                    isActive={tab.slot === active}
-                    compact={shown}
-                    morph={morph}
-                    boxW={boxW}
-                    search={search}
-                    onPress={() => {
-                      if (tab.slot !== active) onChange(tab.id as S);
-                      else if (searching) closeSearch();
-                      else if (shown) expandRef.current?.();
-                      else scrollRef.current?.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
-                    }}
-                  />
-                ))}
-              </motion.div>
+              {/* Contenido de A: doble ventana redondeada (solo transforms). Nunca se deforma. */}
+              <div ref={contentA} className="absolute left-0 top-0 overflow-hidden rounded-full" style={{ width: capW, height: GLASS_H }} {...pressHandlers}>
+                <div ref={contentAInner} className="absolute left-0 top-0 overflow-hidden rounded-full" style={{ width: capW, height: GLASS_H }}>
+                  <div ref={contentACounter} className="absolute left-0 top-0" style={{ width: capW, height: GLASS_H }}>
+                    {active >= 0 && (
+                      <span ref={indicatorRef} aria-hidden className="pointer-events-none absolute left-0" style={{ top: (GLASS_H - INDICATOR) / 2, width: INDICATOR, height: INDICATOR }}>
+                        <span className="glass-indicator absolute inset-0 rounded-full" />
+                      </span>
+                    )}
+                    {TABS.map((tab, index) => {
+                      const Icon = tab.icon;
+                      const isActive = tab.slot === active;
+                      const hidden = shown && !isActive;
+                      return (
+                        <button
+                          key={tab.id}
+                          ref={(node) => { tabRefs.current[index] = node; }}
+                          type="button"
+                          aria-label={shown && isActive ? `${tab.label} · mostrar la navegación` : tab.label}
+                          aria-current={isActive ? 'page' : undefined}
+                          tabIndex={hidden ? -1 : 0}
+                          aria-hidden={hidden || undefined}
+                          onClick={() => {
+                            if (tab.slot !== active) onChange(tab.id as S);
+                            else if (searching) closeSearch();
+                            else if (shown) expandRef.current?.();
+                            else scrollRef.current?.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+                          }}
+                          className={cn(
+                            'glass-label absolute left-0 top-0 grid place-items-center rounded-full',
+                            isActive ? 'text-slate-950 dark:text-white' : 'text-slate-600 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white',
+                          )}
+                          style={{ width: GLASS_H, height: GLASS_H, pointerEvents: hidden ? 'none' : 'auto' }}
+                        >
+                          <Icon size={20} strokeWidth={isActive ? 2.25 : 1.75} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
 
-              {/* Contenido de B: lupa en reposo; al abrirse, el campo del buscador único. Tocarla enfoca el campo (mismo gesto). */}
-              <motion.div className="absolute left-0 top-0" style={{ x: bx, width: bMax, height: GLASS_H, clipPath: bClip, opacity: search }}>
-                <label aria-label={shown ? undefined : 'Buscar'} className={cn('flex h-full cursor-text items-center gap-2.5 pl-[18px] pr-2', withSearch ? 'pointer-events-auto' : 'pointer-events-none')} style={{ width: bMax }} onPointerDown={() => { if (!shown) setOpened(true); }}>
-                  <span className="glass-label grid shrink-0 place-items-center text-slate-600 dark:text-slate-300"><Search size={20} strokeWidth={1.9} /></span>
-                  <motion.span className="flex min-w-0 flex-1 items-center" style={{ opacity: typing }}>
-                  <input
-                    ref={inputRef}
-                    type="search"
-                    enterKeyHint="search"
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={query}
-                    tabIndex={withSearch ? 0 : -1}
-                    aria-label={entry?.placeholder || 'Buscar'}
-                    placeholder={entry?.placeholder || 'Buscar'}
-                    onChange={(event) => control?.setQuery(event.target.value)}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => { setFocused(false); setOpened(false); }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') closeSearch();
-                      if (event.key === 'Enter') inputRef.current?.blur();
-                    }}
-                    className="dock-search min-w-0 flex-1 bg-transparent text-[17px] font-medium text-slate-900 outline-none placeholder:text-slate-500 dark:text-white dark:placeholder:text-slate-400"
-                  />
-                  {query && (
-                    <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => control?.setQuery('')} aria-label="Borrar búsqueda" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 dark:text-slate-300">
-                      <X size={17} />
-                    </button>
-                  )}
-                  </motion.span>
-                </label>
-              </motion.div>
+              {/* Contenido de B: lupa en reposo; al abrirse, el campo del buscador único. Tocarla enfoca el campo (mismo gesto).
+                  Con movimiento reducido la composición cambia de golpe: se espera al foco (clic) para que la cámara no
+                  aparezca bajo el dedo antes de soltarlo. */}
+              {withSearch && (
+                <div ref={contentB} className="absolute left-0 top-0 overflow-hidden rounded-full" style={{ width: bMax, height: GLASS_H }}>
+                  <div ref={contentBInner} className="absolute left-0 top-0 overflow-hidden rounded-full" style={{ width: bMax, height: GLASS_H }}>
+                    <div ref={contentBCounter} className="absolute left-0 top-0" style={{ width: bMax, height: GLASS_H }}>
+                      <label aria-label={shown ? undefined : 'Buscar'} className="pointer-events-auto flex h-full cursor-text items-center gap-2.5 pl-[18px] pr-2" style={{ width: bMax }} onPointerDown={() => { if (!shown && !reduceMotion) setOpened(true); }}>
+                        <span className="glass-label grid shrink-0 place-items-center text-slate-600 dark:text-slate-300"><Search size={20} strokeWidth={1.9} /></span>
+                        <span ref={typingRef} className="flex min-w-0 flex-1 items-center">
+                          <input
+                            ref={inputRef}
+                            type="search"
+                            enterKeyHint="search"
+                            autoComplete="off"
+                            spellCheck={false}
+                            value={query}
+                            aria-label={entry?.placeholder || 'Buscar'}
+                            placeholder={entry?.placeholder || 'Buscar'}
+                            onChange={(event) => control?.setQuery(event.target.value)}
+                            onFocus={() => setFocused(true)}
+                            onBlur={() => { setFocused(false); setOpened(false); }}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Escape') closeSearch();
+                              if (event.key === 'Enter') inputRef.current?.blur();
+                            }}
+                            className="dock-search min-w-0 flex-1 bg-transparent text-[17px] font-medium text-slate-900 outline-none placeholder:text-slate-500 dark:text-white dark:placeholder:text-slate-400"
+                          />
+                          {query && (
+                            <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => control?.setQuery('')} aria-label="Borrar búsqueda" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 dark:text-slate-300">
+                              <X size={17} />
+                            </button>
+                          )}
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              )}
 
-              {/* Cámara: del centro de la cápsula a su posición independiente. Solo transforms. */}
-              <motion.button
+              {/* Cámara: del centro de la cápsula a su posición independiente. Solo transforms; la sombra es una capa
+                  propia que aparece con opacidad y la pulsación va en la cara interior (CSS :active). */}
+              <button
+                ref={camRef}
                 type="button"
                 onClick={onTicket}
                 aria-label="Hacer una foto"
-                className="pointer-events-auto absolute left-0 top-0 z-10 rounded-full"
-                style={{ x: camX, y: camY, width: GLASS_H, height: GLASS_H, scale: camScale, originX: 0, originY: 0 }}
-                whileTap={reduceMotion ? undefined : { scale: 0.92 }}
+                className="dock-cam pointer-events-auto absolute left-0 top-0 z-10 rounded-full"
+                style={{ width: GLASS_H, height: GLASS_H, transformOrigin: '0 0' }}
               >
-                <motion.span className="grid h-full w-full place-items-center rounded-full bg-slate-950 text-white dark:bg-white dark:text-slate-950" style={{ boxShadow: camShadow }}>
-                  <motion.span className="grid place-items-center" style={{ scale: camIcon }}>
+                <span className="dock-cam-face relative grid h-full w-full place-items-center rounded-full">
+                  <span ref={camShadowRef} aria-hidden className="absolute inset-0 rounded-full shadow-[0_10px_24px_-10px_rgb(15_23_42/0.5)]" />
+                  <span className="absolute inset-0 rounded-full bg-slate-950 dark:bg-white" />
+                  <span ref={camIconRef} className="relative grid place-items-center text-white dark:text-slate-950">
                     <Camera size={18} strokeWidth={1.75} />
-                  </motion.span>
-                </motion.span>
-              </motion.button>
+                  </span>
+                </span>
+              </button>
             </>
           )}
         </nav>
-      </motion.div>
+      </div>
     </div>
   );
 }
-
-/** Cristal del buscador: oculto (sin coste de backdrop-filter) mientras no se ve. */
-const SearchGlass = memo(function SearchGlass({ x, width, opacity, span: wide }: { x: MotionValue<number>; width: MotionValue<number>; opacity: MotionValue<number>; span: number }) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    const apply = (value: number) => { host.style.visibility = value <= 0.001 ? 'hidden' : ''; };
-    apply(opacity.get());
-    return opacity.on('change', apply);
-  }, [opacity]);
-  return (
-    <div ref={hostRef} className="absolute left-0 top-0">
-      <GlassCapsule x={x} width={width} height={GLASS_H} span={wide} opacity={opacity} />
-    </div>
-  );
-});
-
-const TabButton = memo(function TabButton({ tab, isActive, compact, morph, boxW, search, onPress }: {
-  tab: (typeof TABS)[number];
-  isActive: boolean;
-  compact: boolean;
-  morph: MotionValue<number>;
-  boxW: MotionValue<number>;
-  search: MotionValue<number>;
-  onPress: () => void;
-}) {
-  const Icon = tab.icon;
-  // La pestaña activa viaja al centro de la burbuja; las demás se apagan antes de quedar recortadas.
-  // Suscripción explícita: lee los valores actuales al montar (el ancho puede haber llegado antes).
-  const x = useMotionValue(0);
-  useLayoutEffect(() => {
-    const place = () => {
-      const home = slotCenter(tab.slot, capsuleWidth(boxW.get(), search.get() > 0.5));
-      x.set((isActive ? lerp(home, HALF, clamp01(morph.get())) : home) - HALF);
-    };
-    place();
-    const offs = [morph.on('change', place), boxW.on('change', place), search.on('change', place)];
-    return () => offs.forEach((off) => off());
-  }, [tab.slot, isActive, morph, boxW, search, x]);
-  const fade = useTransform(morph, (p) => (isActive ? 1 : 1 - smooth(span(p, 0, 0.45))));
-  const shrink = useTransform(morph, (p) => (isActive ? 1 : 1 - 0.2 * smooth(span(p, 0, 0.45))));
-  const hidden = compact && !isActive;
-  return (
-    <motion.button
-      type="button"
-      aria-label={compact && isActive ? `${tab.label} · mostrar la navegación` : tab.label}
-      aria-current={isActive ? 'page' : undefined}
-      tabIndex={hidden ? -1 : 0}
-      aria-hidden={hidden || undefined}
-      onClick={onPress}
-      className={cn(
-        'glass-label absolute left-0 top-0 grid place-items-center rounded-full',
-        isActive ? 'text-slate-950 dark:text-white' : 'text-slate-600 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white',
-      )}
-      style={{ x, opacity: fade, scale: shrink, width: GLASS_H, height: GLASS_H, pointerEvents: hidden ? 'none' : 'auto' }}
-    >
-      <Icon size={20} strokeWidth={isActive ? 2.25 : 1.75} />
-    </motion.button>
-  );
-});

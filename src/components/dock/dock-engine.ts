@@ -1,0 +1,251 @@
+/**
+ * MOTOR DEL DOCK (compositor). Sustituye a los muelles de Motion que se integraban en requestAnimationFrame
+ * y escribían estilos (clip-path, anchos, sombras) en cada fotograma desde el hilo principal.
+ *
+ * Cada vez que cambia un objetivo (compactar, cambiar de pestaña, pulsar, teclado) se hace UNA vez en JavaScript:
+ *   1. se simula el muelle (mismos parámetros que antes) desde su posición y velocidad reales en ese instante;
+ *   2. se muestrea la trayectoria a 120 Hz y, para cada elemento, se calcula su `transform` y su `opacity` en
+ *      esos instantes con las mismas fórmulas de geometría de siempre (dock-motion.ts);
+ *   3. se lanzan Web Animations (`element.animate`) con esos fotogramas e interpolación lineal.
+ * El navegador anima `transform` y `opacity` en el compositor (Core Animation en iOS): siguen a la frecuencia de la
+ * pantalla aunque el hilo principal esté ocupado con el scroll o con React, y no les afecta el límite de
+ * requestAnimationFrame. Interrumpir (invertir a mitad) relanza desde la posición y velocidad reales del muelle
+ * con el reloj de la animación alineado al de la simulación: sin saltos ni pérdida de velocidad.
+ */
+
+export interface SpringConf {
+  stiffness: number;
+  damping: number;
+  mass: number;
+  restDelta?: number;
+  restSpeed?: number;
+}
+
+/** Paso de muestreo de los fotogramas clave (ms): 120 Hz. Entre muestras el compositor interpola en línea recta. */
+const STEP = 1000 / 120;
+/** Paso de integración del muelle (s). */
+const DT = 1 / 1000;
+const MAX_MS = 2500;
+
+class Spring {
+  /** Posición (unidades) y velocidad (unidades/ms) cada milisegundo desde t0. */
+  private t0 = 0;
+  private xs: Float64Array | null = null;
+  private vs: Float64Array | null = null;
+  private resting: number;
+
+  constructor(private conf: SpringConf, initial: number) {
+    this.resting = initial;
+  }
+
+  /** Posición y velocidad (unidades/ms) en el instante t (ms, reloj de performance.now()). */
+  state(t: number): { x: number; v: number } {
+    const { xs, vs } = this;
+    if (!xs || !vs) return { x: this.resting, v: 0 };
+    const at = t - this.t0;
+    if (at <= 0) return { x: xs[0], v: vs[0] };
+    const i = Math.floor(at);
+    if (i >= xs.length - 1) return { x: this.resting, v: 0 };
+    const k = at - i;
+    return { x: xs[i] + (xs[i + 1] - xs[i]) * k, v: vs[i] + (vs[i + 1] - vs[i]) * k };
+  }
+
+  /** Fin de la trayectoria actual (ms); 0 si está en reposo. */
+  end(): number {
+    return this.xs ? this.t0 + this.xs.length - 1 : 0;
+  }
+
+  get target(): number {
+    return this.resting;
+  }
+
+  /** Nuevo objetivo desde el estado real en `now`. `jump`: sin animación (movimiento reducido). */
+  retarget(target: number, now: number, jump = false) {
+    const { x, v } = this.state(now);
+    this.resting = target;
+    if (jump || (Math.abs(x - target) < 1e-6 && Math.abs(v) < 1e-9)) {
+      this.xs = null;
+      this.vs = null;
+      return;
+    }
+    const { stiffness: k, damping: c, mass: m } = this.conf;
+    const restDelta = this.conf.restDelta ?? 0.001;
+    const restSpeed = this.conf.restSpeed ?? 0.01;
+    const xs: number[] = [x];
+    const vs: number[] = [v];
+    let pos = x;
+    let vel = v * 1000; // unidades/s
+    // Euler semiimplícito a 1 ms: estable y de sobra exacto para estos muelles.
+    for (let ms = 1; ms <= MAX_MS; ms += 1) {
+      vel += ((-k * (pos - target) - c * vel) / m) * DT;
+      pos += vel * DT;
+      xs.push(pos);
+      vs.push(vel / 1000);
+      if (Math.abs(pos - target) < restDelta && Math.abs(vel) < restSpeed) break;
+    }
+    xs[xs.length - 1] = target;
+    vs[vs.length - 1] = 0;
+    this.t0 = now;
+    this.xs = Float64Array.from(xs);
+    this.vs = Float64Array.from(vs);
+  }
+}
+
+export type Values = Record<string, number>;
+
+export interface Track {
+  /** Elemento animado. Su transform y su opacidad se calculan juntos. */
+  el: HTMLElement | SVGElement | null;
+  transform?: (v: Values) => string;
+  opacity?: (v: Values) => number;
+  /** Muelles de los que depende (por defecto, todos): solo se relanza si cambia alguno de ellos. */
+  deps?: string[];
+}
+
+interface LiveTrack extends Track {
+  anim: Animation | null;
+}
+
+const sameAll = (list: string[]) => list.every((item) => item === list[0]);
+const timelineNow = () => {
+  const time = document.timeline?.currentTime;
+  return typeof time === 'number' ? time : null;
+};
+
+export class DockAnimator {
+  private springs: Record<string, Spring> = {};
+  private tracks = new Map<string, LiveTrack>();
+  private loop = 0;
+  private loopUntil = 0;
+  /** Se llama en cada fotograma mientras haya movimiento (solo para lo que no puede ir al compositor). */
+  onFrame: ((v: Values) => void) | null = null;
+
+  constructor(confs: Record<string, SpringConf>, initial: Values) {
+    for (const name of Object.keys(confs)) this.springs[name] = new Spring(confs[name], initial[name] ?? 0);
+  }
+
+  values(t = performance.now()): Values {
+    const out: Values = {};
+    for (const name in this.springs) out[name] = this.springs[name].state(t).x;
+    return out;
+  }
+
+  target(name: string) {
+    return this.springs[name].target;
+  }
+
+  /** Sustituye todas las pistas (geometría, pantalla o pestaña nuevas). No anima: llama a `plan()` después. */
+  replace(tracks: Record<string, Track>) {
+    for (const track of this.tracks.values()) track.anim?.cancel();
+    this.tracks.clear();
+    for (const id of Object.keys(tracks)) this.tracks.set(id, { ...tracks[id], anim: null });
+  }
+
+  /** Cambia el objetivo de un muelle sin relanzar nada (para agrupar varios cambios en un solo `plan()`). */
+  retarget(name: string, target: number, jump = false) {
+    const spring = this.springs[name];
+    if (!jump && spring.target === target) return false;
+    spring.retarget(target, performance.now(), jump);
+    return true;
+  }
+
+  /** Cambia el objetivo de un muelle y relanza solo los elementos que dependen de él. */
+  set(name: string, target: number, jump = false) {
+    if (this.retarget(name, target, jump)) this.plan([name]);
+  }
+
+  /** Calcula y lanza las animaciones desde el estado actual. `changed`: solo las pistas que dependan de esos muelles. */
+  plan(changed?: string[]) {
+    const now = performance.now();
+    let end = 0;
+    for (const name in this.springs) end = Math.max(end, this.springs[name].end());
+    const horizon = Math.max(0, end - now);
+    const affected = [...this.tracks.values()].filter((track) => !changed || !track.deps || track.deps.some((dep) => changed.includes(dep)));
+    if (horizon < STEP) {
+      const v = this.values(end + 1);
+      for (const track of affected) {
+        track.anim?.cancel();
+        track.anim = null;
+        this.settle(track, v);
+      }
+      this.stopLoop();
+      this.onFrame?.(v);
+      return;
+    }
+    const steps = Math.ceil(horizon / STEP);
+    const offsets: number[] = [];
+    const samples: Values[] = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const dt = Math.min(horizon, i * STEP);
+      offsets.push(dt / horizon);
+      samples.push(this.values(now + dt));
+    }
+    const last = samples[samples.length - 1];
+    // Mismo instante de inicio para todas: el reloj del documento comparte origen con performance.now().
+    const aligned = timelineNow() !== null;
+    for (const track of affected) {
+      track.anim?.cancel();
+      track.anim = null;
+      const el = track.el;
+      if (!el) continue;
+      const transforms = track.transform ? samples.map(track.transform) : null;
+      const opacityOf = track.opacity;
+      const opacities = opacityOf ? samples.map((v) => opacityOf(v).toFixed(4)) : null;
+      // El estilo final queda puesto debajo de la animación: al terminar no hay salto ni depende de `fill`.
+      this.settle(track, last);
+      if ((!transforms || sameAll(transforms)) && (!opacities || sameAll(opacities))) continue;
+      // Solo las propiedades que cambian: una opacidad animada (aunque valga 1) convierte al elemento en raíz del
+      // backdrop-filter de sus descendientes y el cristal dejaría de ver lo que tiene detrás.
+      const moveT = transforms && !sameAll(transforms) ? transforms : null;
+      const moveO = opacities && !sameAll(opacities) ? opacities : null;
+      const frames: Keyframe[] = offsets.map((offset, i) => {
+        const frame: Keyframe = { offset };
+        if (moveT) frame.transform = moveT[i];
+        if (moveO) frame.opacity = moveO[i];
+        return frame;
+      });
+      const anim = el.animate(frames, { duration: horizon, easing: 'linear', fill: 'backwards' });
+      if (aligned) anim.startTime = now;
+      track.anim = anim;
+      anim.onfinish = () => {
+        if (track.anim === anim) track.anim = null;
+      };
+    }
+    this.startLoop(now + horizon);
+  }
+
+  private settle(track: Track, v: Values) {
+    const el = track.el;
+    if (!el) return;
+    if (track.transform) el.style.transform = track.transform(v);
+    if (track.opacity) el.style.opacity = track.opacity(v).toFixed(4);
+  }
+
+  private startLoop(until: number) {
+    if (!this.onFrame) return;
+    this.loopUntil = Math.max(this.loopUntil, until);
+    if (this.loop) return;
+    const tick = () => {
+      const now = performance.now();
+      const done = now >= this.loopUntil;
+      this.onFrame?.(this.values(done ? this.loopUntil + 1 : now));
+      this.loop = done ? 0 : window.requestAnimationFrame(tick);
+    };
+    this.loop = window.requestAnimationFrame(tick);
+  }
+
+  private stopLoop() {
+    if (this.loop) window.cancelAnimationFrame(this.loop);
+    this.loop = 0;
+    this.loopUntil = 0;
+  }
+
+  dispose() {
+    this.stopLoop();
+    for (const track of this.tracks.values()) track.anim?.cancel();
+    this.tracks.clear();
+  }
+}
+
+/** Formato corto y estable de píxeles para los fotogramas. */
+export const px = (value: number) => `${value.toFixed(2)}px`;
