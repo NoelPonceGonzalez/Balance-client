@@ -30,7 +30,7 @@ const ASSET_OPTIONS: { id: Asset; label: string }[] = [{ id: 'bitcoin', label: '
 const CURRENCY_OPTIONS: { id: Currency; label: string }[] = [{ id: 'EUR', label: '€' }, { id: 'USD', label: '$' }];
 
 const PRESETS: { asset: Asset; spendEur: string; limitPrice: string; limitCurrency: Currency; label: string }[] = [
-  { asset: 'bitcoin', spendEur: '1000', limitPrice: '53299.9', limitCurrency: 'EUR', label: 'BTC · 1.000 € a 53.299,9 €' },
+  { asset: 'bitcoin', spendEur: '1000', limitPrice: '53299.9', limitCurrency: 'EUR', label: 'BTC · 1.000 € a 53.299,90 €' },
   { asset: 'ethereum', spendEur: '500', limitPrice: '1492', limitCurrency: 'EUR', label: 'ETH · 500 € a 1.492 €' },
 ];
 
@@ -43,7 +43,8 @@ function assetOf(holding: HoldingRow): Asset | null {
 }
 
 function priceText(order: { limitPrice: number; limitCurrency: Currency }): string {
-  return new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }).format(order.limitPrice) + (order.limitCurrency === 'USD' ? ' $' : ' €');
+  const cents = Number.isInteger(order.limitPrice) ? 0 : 2;
+  return new Intl.NumberFormat('es-ES', { minimumFractionDigits: cents, maximumFractionDigits: 2 }).format(order.limitPrice) + (order.limitCurrency === 'USD' ? ' $' : ' €');
 }
 
 /**
