@@ -19,6 +19,7 @@ import { Settings } from '@/views/Settings';
 import type { User } from '@/lib/types';
 import { installSquish } from '@/lib/squish';
 import { CameraLayer, useCameraPreload } from '@/components/CameraLayer';
+import { SheetWarmup } from '@/components/finance/SheetWarmup';
 import { previewResponseB, previewStar, previewWriteB } from './fixtures-b';
 import { previewResponseC, previewWriteC } from './fixtures-c';
 
@@ -125,6 +126,7 @@ function Preview() {
         {section === 'movements' && <Movements />}
         {section === 'settings' && <Settings user={me} heroMs={5000} onHero={() => {}} onUser={(next) => { if (next) setMe(next); }} onLogout={() => {}} />}
       </Profiler>
+      {!params.get('nowarm') && <SheetWarmup enabled />}
       <CameraLayer open={ticket} userId="preview" onClose={() => setTicket(false)} onSaved={() => setTicket(false)} />
     </Shell>
   );

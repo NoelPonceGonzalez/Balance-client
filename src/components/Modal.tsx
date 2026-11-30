@@ -128,6 +128,16 @@ export function Modal({
   const [closing, setClosing] = useState(false);
   const [ask, setAsk] = useState(false);
   const keyboard = useKeyboardInset();
+  // Bloque F.3: al abrirse (o cambiar) el teclado, el campo que se está escribiendo queda a la vista y por encima
+  // de la barra fija de «Guardar» (`scroll-margin` en index.css). Antes, en pantallas bajas (320×568, horizontal)
+  // la barra tapaba la cifra. Solo desplaza dentro de la hoja; no cambia su tamaño ni su animación.
+  useLayoutEffect(() => {
+    if (!keyboard) return;
+    const panel = panelRef.current;
+    const field = document.activeElement;
+    if (!panel || !(field instanceof HTMLElement) || !panel.contains(field) || !field.matches('input, textarea, select')) return;
+    field.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [keyboard]);
   const calm = still();
   const shownRef = useRef(onShown);
   const closed = useRef(false);

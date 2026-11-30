@@ -33,7 +33,7 @@ function SegmentedRow<T extends string>({ id, label, options, value, onChange, c
             onClick={() => onChange(option.id)}
             className={cn(
               'relative h-8 flex-1 rounded-full px-3 text-[13px] font-semibold transition-[color,transform] duration-200 active:scale-[0.96]',
-              on ? tone : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
+              on ? tone : 'text-[#55657c] hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
             )}
           >
             {on && (

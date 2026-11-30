@@ -631,3 +631,24 @@ html[data-surface='resumen'] div:has(> main.app-scroll) {
 @media (prefers-reduced-motion: reduce) {
   .account-row-rise { animation: none; }
 }
+
+/*
+ * Contraste AA en toda la app (Bloque F.3, D068; amplía D046/D059 de Mercado). Solo el color del TEXTO: en claro se
+ * oscurecen los grises secundarios (slate-400/500), el verde y el rojo de variación y los importes de Movimientos;
+ * en oscuro se aclara slate-500. Así llegan a 4,5:1 sobre los fondos de la app (#fff, #f2f2f7, filas #f1f5f9/#f8fafc,
+ * hojas oscuras #0f172b/#1d2538, negro). No toca el dock (material protegido) ni la gráfica protegida (`.chart-finger`,
+ * D023) ni su eje de fechas, ni los textos con estados (hover, aria-, data-, group-, peer-) para no anular su cambio.
+ * Reglas fuera de capa: ganan a las utilidades de Tailwind sin !important. Revertir = borrar este bloque.
+ */
+:root:not(.dark) .text-slate-400:not(:where(nav[aria-label="Navegación"] *, .chart-finger, .chart-finger *, .chart-finger + *, .chart-finger + * *)):not(:where([class*="hover:text-"], [class*="focus:text-"], [class*="active:text-"], [class*="aria-"], [class*="data-["], [class*="group-"], [class*="peer-"], [class*="disabled:text-"])) { color: #5d6c83; }
+:root:not(.dark) .text-slate-500:not(:where(nav[aria-label="Navegación"] *, .chart-finger, .chart-finger *, .chart-finger + *, .chart-finger + * *)):not(:where([class*="hover:text-"], [class*="focus:text-"], [class*="active:text-"], [class*="aria-"], [class*="data-["], [class*="group-"], [class*="peer-"], [class*="disabled:text-"])) { color: #55657c; }
+:root:not(.dark) .text-\[\#16c784\]:not(:where(nav[aria-label="Navegación"] *, .chart-finger, .chart-finger *, .chart-finger + *, .chart-finger + * *)):not(:where([class*="hover:text-"], [class*="focus:text-"], [class*="active:text-"], [class*="aria-"], [class*="data-["], [class*="group-"], [class*="peer-"], [class*="disabled:text-"])) { color: #0a7d47; }
+:root:not(.dark) .text-\[\#ea3943\]:not(:where(nav[aria-label="Navegación"] *, .chart-finger, .chart-finger *, .chart-finger + *, .chart-finger + * *)):not(:where([class*="hover:text-"], [class*="focus:text-"], [class*="active:text-"], [class*="aria-"], [class*="data-["], [class*="group-"], [class*="peer-"], [class*="disabled:text-"])) { color: #c8242f; }
+:root:not(.dark) .text-\[color\:var\(--flow-out\)\]:not(:where(nav[aria-label="Navegación"] *, .chart-finger, .chart-finger *, .chart-finger + *, .chart-finger + * *)):not(:where([class*="hover:text-"], [class*="focus:text-"], [class*="active:text-"], [class*="aria-"], [class*="data-["], [class*="group-"], [class*="peer-"], [class*="disabled:text-"])) { color: #b44d44; }
+:root:not(.dark) .text-\[color\:var\(--flow-in\)\]:not(:where(nav[aria-label="Navegación"] *, .chart-finger, .chart-finger *, .chart-finger + *, .chart-finger + * *)):not(:where([class*="hover:text-"], [class*="focus:text-"], [class*="active:text-"], [class*="aria-"], [class*="data-["], [class*="group-"], [class*="peer-"], [class*="disabled:text-"])) { color: #317961; }
+.dark .text-slate-500:not(:where(nav[aria-label="Navegación"] *, .chart-finger, .chart-finger *, .chart-finger + *, .chart-finger + * *)):not(:where([class*="hover:text-"], [class*="focus:text-"], [class*="active:text-"], [class*="aria-"], [class*="data-["], [class*="group-"], [class*="peer-"], [class*="disabled:text-"])):not([class*="dark:text-"]),
+.dark .dark\:text-slate-500:not(:where(nav[aria-label="Navegación"] *, .chart-finger, .chart-finger *, .chart-finger + *, .chart-finger + * *)):not(:where([class*="hover:text-"], [class*="focus:text-"], [class*="active:text-"], [class*="aria-"], [class*="data-["], [class*="group-"], [class*="peer-"], [class*="disabled:text-"])) { color: #7a8aa1; }
+
+/* Bloque F.3: campos de una hoja con la barra fija de «Guardar» debajo (FormKit ActionBar, ~76 px). Al llevarlos a la
+   vista (teclado, foco) quedan por encima de ella. Solo margen de desplazamiento: no cambia el aspecto. */
+[role="dialog"] :is(input, textarea, select) { scroll-margin-top: 12px; scroll-margin-bottom: 92px; }

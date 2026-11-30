@@ -85,7 +85,7 @@ export function ScopeTabs({ value, onChange }: { value: 'general' | 'cartera'; o
             onClick={() => onChange(item)}
             className={cn(
               'relative py-1.5 text-[15px] font-semibold tracking-[-0.01em] transition-colors duration-200 active:opacity-60',
-              on ? 'text-slate-950 dark:text-white' : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300',
+              on ? 'text-slate-950 dark:text-white' : 'text-[#5d6c83] hover:text-slate-600 dark:text-[#7a8aa1] dark:hover:text-slate-300',
             )}
           >
             {item === 'general' ? 'General' : 'Cartera'}
@@ -144,7 +144,7 @@ export function RangeBar({ value, onChange }: { value: LineRangeId; onChange: (n
             onClick={() => onChange(item.id)}
             className={cn(
               'relative h-8 min-w-[2.5rem] rounded-full px-2.5 text-[13px] font-semibold uppercase tabular-nums transition-[color,transform] duration-200 active:scale-[0.92]',
-              on ? 'text-slate-950 dark:text-white' : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300',
+              on ? 'text-slate-950 dark:text-white' : 'text-[#5d6c83] hover:text-slate-600 dark:text-[#7a8aa1] dark:hover:text-slate-300',
             )}
           >
             {on && <Mark layoutId="resumen-range" dep={value} />}
@@ -172,7 +172,7 @@ export function ChartToggle({ value, onChange }: { value: 'line' | 'ring'; onCha
             onClick={() => onChange(id)}
             className={cn(
               'relative grid h-7 w-9 place-items-center rounded-full transition-[color,transform] duration-200 active:scale-[0.9]',
-              on ? 'text-slate-950 dark:text-white' : 'text-slate-400 dark:text-slate-500',
+              on ? 'text-slate-950 dark:text-white' : 'text-[#5d6c83] dark:text-[#7a8aa1]',
             )}
           >
             {on && <Mark layoutId="resumen-chart" dep={value} />}

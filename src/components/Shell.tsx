@@ -134,7 +134,9 @@ export function Shell({
     if (!scroller) return;
     const key = `pat_scroll_${section}`;
     const saved = Number(sessionStorage.getItem(key) || '0');
-    if (saved > 0) scroller.scrollTop = saved;
+    // Bloque F.3: una pantalla que aún no tiene posición guardada empieza arriba. Antes heredaba el scroll de la
+    // anterior (el contenedor es compartido): Movimientos o Ajustes se abrían a media página.
+    if (scroller.scrollTop !== saved) scroller.scrollTop = saved;
     let frame = 0;
     const onScroll = () => {
       window.cancelAnimationFrame(frame);

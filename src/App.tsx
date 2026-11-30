@@ -15,6 +15,7 @@ import { JoinTrip } from '@/views/TripPlan';
 import { AppLock } from '@/components/AppLock';
 import { DeviceAccess } from '@/components/DeviceAccess';
 import { CameraLayer, useCameraPreload } from '@/components/CameraLayer';
+import { SheetWarmup } from '@/components/finance/SheetWarmup';
 import { QuietLoad, arriveTokenNow, beginArrive } from '@/components/QuietLoad';
 
 function applyTheme(theme: User['theme']) {
@@ -310,6 +311,7 @@ export default function App() {
         />
       )}
       <DeviceAccess />
+      <SheetWarmup enabled={Boolean(ready && user)} />
       <CameraLayer
         open={ticket}
         userId={user.id}

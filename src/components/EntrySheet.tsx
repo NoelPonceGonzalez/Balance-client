@@ -73,6 +73,12 @@ interface Props {
   identity?: { logo: string; title: string; caption: string; amount: string; tone?: string };
   /** Botón que abrió la hoja: la hoja crece desde él. */
   origin?: DOMRect | null;
+  /**
+   * B021 (Bloque F.3): render de calentamiento, invisible e inerte, sin `Modal` ni efectos globales. Solo lo usa
+   * `SheetWarmup` una vez por sesión cuando el navegador está libre, para que la primera apertura real no pague
+   * la compilación del código ni los primeros estilos. Nunca guarda nada.
+   */
+  warmup?: boolean;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -108,7 +114,7 @@ const signed = (value: number, currency: string) => `${value > 0 ? '+' : value <
 /** Campo al que apunta cada mensaje de validación (para marcarlo); los mensajes son los de siempre. */
 type Spot = 'amount' | 'counter' | 'quantity' | 'piece' | 'other';
 
-export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing, initial, onClose, onSaved, onDelete, identity, origin }: Props) {
+export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing, initial, onClose, onSaved, onDelete, identity, origin, warmup = false }: Props) {
   const ids = useId();
   const [siteId, setSiteId] = useState(accountId);
   const [chosen, setChosen] = useState<VerbId>(verb);
@@ -122,6 +128,8 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
   const [asking, setAsking] = useState(false);
   const [partial, setPartial] = useState('');
   const [choice, setChoice] = useState<boolean | null>(editing && initial?.applyToBalances != null ? initial.applyToBalances : null);
+  // B021: las sugerencias de categoría (`datalist`, 11 nodos ocultos) se montan al enfocar un campo que las usa.
+  const [suggest, setSuggest] = useState(false);
   // Bloque D: cambios sin guardar (se pregunta antes de cerrar) y un solo envío a la vez.
   const snap = JSON.stringify([siteId, chosen, amount, extra, choice]);
   const startSnap = useRef(snap);
@@ -373,16 +381,7 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
   const showFeeInline = active === 'buy' || active === 'sell' || active === 'swap';
   const showConcept = active === 'in' || active === 'out';
 
-  return (
-    <Modal
-      title={title}
-      onClose={onClose}
-      dirty={dirty}
-      busy={busy}
-      entrance={identity ? 'fade' : 'sheet'}
-      onShown={identity ? (panel) => playFlip(panel) : origin ? (panel) => growFrom(panel, origin) : undefined}
-      closeRef={closeRef}
-    >
+  const content = (
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {identity && (
           <div className="-mt-1 flex items-center gap-3 rounded-[22px] bg-slate-100/80 px-3 py-3 dark:bg-white/[0.06]">
@@ -404,7 +403,7 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
                 : `Se borra y se deshace lo que cambió en el saldo${initial?.holdingId ? ' y en la pieza' : ''}.`} No se puede deshacer.</p>
           </Notice>
         ) : (
-          <fieldset disabled={busy} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+          <fieldset disabled={busy} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4" onFocusCapture={(event) => { if (!suggest && (event.target as HTMLElement).hasAttribute?.('list')) setSuggest(true); }}>
             {active === 'pass' ? (
               <TransferRoute
                 from={siteRow}
@@ -495,7 +494,7 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
                   {!showFeeInline && feeRow()}
                 </FormGroup>
               )}
-              <datalist id={`${ids}-categories`}>{CATEGORIES.map((item) => <option key={item} value={item} />)}</datalist>
+              {suggest && <datalist id={`${ids}-categories`}>{CATEGORIES.map((item) => <option key={item} value={item} />)}</datalist>}
             </div>
           </fieldset>
         )}
@@ -528,6 +527,27 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
           />
         )}
       </div>
+  );
+
+  if (warmup) {
+    return (
+      <div aria-hidden inert className="pointer-events-none fixed left-0 top-0 -z-10 w-[min(100vw,36rem)] p-5" style={{ visibility: 'hidden', contain: 'layout style paint' }}>
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <Modal
+      title={title}
+      onClose={onClose}
+      dirty={dirty}
+      busy={busy}
+      entrance={identity ? 'fade' : 'sheet'}
+      onShown={identity ? (panel) => playFlip(panel) : origin ? (panel) => growFrom(panel, origin) : undefined}
+      closeRef={closeRef}
+    >
+      {content}
     </Modal>
   );
 

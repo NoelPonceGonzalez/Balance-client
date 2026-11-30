@@ -1268,7 +1268,7 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
           <button
             type="button"
             onClick={() => { setEditing(null); setDraft(blank()); }}
-            className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-3.5 text-left text-slate-500 transition-colors hover:text-slate-700 active:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:active:bg-white/[0.04]"
+            className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-3.5 text-left text-[#55657c] transition-colors hover:text-slate-700 active:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:active:bg-white/[0.04]"
           >
             <span className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full bg-slate-100 dark:bg-white/[0.08]"><Plus size={16} /></span>
             <span className="text-[15px] font-semibold">Nuevo plan</span>
