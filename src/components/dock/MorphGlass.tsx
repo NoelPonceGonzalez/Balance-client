@@ -12,10 +12,9 @@
  *                     con ancho w.
  *  · canto          → dos piezas del material entero de ancho W (reflejos internos, canto especular y grosor): la
  *                     izquierda anclada en 0 y la derecha desplazada para que su extremo caiga en w, cada una vista
- *                     por una ventana rectangular que se reparte la forma en w / 2. Los tramos rectos del material
- *                     son iguales a lo largo del eje X, así que la unión no tiene costura.
- *  · sombra         → en movimiento, la sombra del material en otras dos piezas iguales, fundidas con máscaras
- *                     complementarias de 16 px (la sombra es tenue: la suma no deja marca).
+ *                     por una ventana que se reparte la forma en w / 2, fundidas en 16 px con máscaras complementarias
+ *                     sumadas (plus-lighter): la unión no tiene costura.
+ *  · sombra         → en movimiento, la sombra del material en otras dos piezas iguales, fundidas igual.
  *  · reposos        → la pieza entera de ancho W y la burbuja exacta de 56 px relevan a las dos piezas en los últimos
  *                     6 px: en reposo no hay unión y el cristal queda idéntico al aprobado.
  * La refracción SVG (solo Chromium) sí depende de w: se actualiza por requestAnimationFrame solo mientras hay
@@ -35,7 +34,11 @@ const ONLY_B = '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0';
 const SHADOW_X = 48;
 const SHADOW_TOP = 24;
 const SHADOW_BOTTOM = 56;
-/** Mitad del tramo en el que las dos mitades de la sombra se funden (máscaras complementarias, sin unión visible). */
+/**
+ * Mitad del tramo en el que las dos piezas (canto y sombra) se funden: máscaras complementarias y la pieza derecha se
+ * suma con `plus-lighter` dentro de un grupo aislado, así L·a + R·(1 − a) = L exacto. No queda ninguna línea en la unión,
+ * caiga donde caiga entre píxeles. (Sin `plus-lighter`, la mezcla normal deja solo un leve matiz, nunca una línea.)
+ */
 const FADE = 8;
 
 type Optics = { strength: number; blur: number; dispersion: number };
@@ -265,18 +268,18 @@ export const MorphGlass = memo(function MorphGlass({ span, height, pressed = fal
 
       {/* En movimiento: canto y grosor en dos piezas del material entero que se reparten la forma en w / 2 (ventanas
           del alto del cristal) y la sombra exterior en una capa propia escalada en X, sin uniones. */}
-      <div ref={edgesRef} data-glass-layer className="absolute left-0 top-0" style={{ width: W, height: h }}>
+      <div ref={edgesRef} data-glass-layer className="absolute left-0 top-0 isolate" style={{ width: W, height: h }}>
         <div ref={dlwinRef} data-glass-window className="absolute overflow-hidden" style={{ left: -SHADOW_X, top: -SHADOW_TOP, width: W / 2 + SHADOW_X + FADE, height: h + SHADOW_TOP + SHADOW_BOTTOM, ...fadeMask('left') }}>
           <div ref={dlboxRef} aria-hidden className="dock-drop absolute rounded-full" style={{ left: SHADOW_X, top: SHADOW_TOP, width: W, height: h }} />
         </div>
-        <div ref={drwinRef} data-glass-window className="absolute overflow-hidden" style={{ left: -FADE, top: -SHADOW_TOP, width: W + SHADOW_X + FADE, height: h + SHADOW_TOP + SHADOW_BOTTOM, ...fadeMask('right') }}>
+        <div ref={drwinRef} data-glass-window data-glass-add className="absolute overflow-hidden" style={{ left: -FADE, top: -SHADOW_TOP, width: W + SHADOW_X + FADE, height: h + SHADOW_TOP + SHADOW_BOTTOM, ...fadeMask('right') }}>
           <div ref={drboxRef} aria-hidden className="dock-drop absolute rounded-full" style={{ left: FADE, top: SHADOW_TOP, width: W, height: h }} />
         </div>
-        <div ref={lwinRef} data-glass-window className="absolute top-0 overflow-hidden" style={{ left: -SHADOW_X, width: W / 2 + SHADOW_X, height: h }}>
+        <div ref={lwinRef} data-glass-window className="absolute top-0 overflow-hidden" style={{ left: -SHADOW_X, width: W / 2 + SHADOW_X + FADE, height: h, ...fadeMask('left') }}>
           <div ref={lboxRef} data-part="edge" className={cn(edge, 'top-0')} style={{ left: SHADOW_X, width: W, height: h }} />
         </div>
-        <div ref={rwinRef} data-glass-window className="absolute left-0 top-0 overflow-hidden" style={{ width: W + SHADOW_X, height: h }}>
-          <div ref={rboxRef} data-part="edge" className={cn(edge, 'top-0')} style={{ left: 0, width: W, height: h }} />
+        <div ref={rwinRef} data-glass-window data-glass-add className="absolute top-0 overflow-hidden" style={{ left: -FADE, width: W + SHADOW_X + FADE, height: h, ...fadeMask('right') }}>
+          <div ref={rboxRef} data-part="edge" className={cn(edge, 'top-0')} style={{ left: FADE, width: W, height: h }} />
         </div>
       </div>
       {/* Pieza entera (W) y burbuja exacta (56 px): relevan a las dos piezas en cada reposo. */}

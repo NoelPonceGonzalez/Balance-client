@@ -582,6 +582,10 @@ html[data-surface='resumen'] div:has(> main.app-scroll) {
 [data-glass-window] > .liquid-glass[data-part='edge'] {
   --glass-shadow: 0 0 #0000;
 }
+/* La pieza derecha se suma a la izquierda en la franja de fusión (grupo aislado): unión exacta, sin línea. */
+[data-glass] [data-glass-add] {
+  mix-blend-mode: plus-lighter;
+}
 /* Capas del cristal que solo se mueven con transform: se promocionan de antemano (sin texto dentro). */
 [data-glass],
 [data-glass] [data-glass-window],
