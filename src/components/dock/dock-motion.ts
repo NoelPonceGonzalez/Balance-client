@@ -24,8 +24,14 @@ export const CAMERA_IN = 44;
 export const SLOTS = 5;
 export const CAMERA_SLOT = 2;
 
-/** Indicador entre pestañas: el muelle de referencia del dock aprobado. */
-export const NAV_SPRING = { stiffness: 380, damping: 30, mass: 0.8 };
+/**
+ * Indicador entre pestañas (petición del propietario, 2026-11-30: el de antes, 380/30/0,8, llegaba al 90 % en
+ * 0,15 s y se leía como un salto). Muelle más lento y casi crítico (ζ ≈ 0,84): 90 % en ~0,35 s, 99 % en ~0,49 s y
+ * un asentamiento de menos de 1 px. Se lee como una lente que se desliza, no como un parpadeo.
+ */
+export const NAV_SPRING = { stiffness: 80, damping: 15, mass: 1 };
+/** Duración aproximada del gesto del indicador (s), para que el contenido de la pantalla entre al mismo ritmo. */
+export const NAV_SECONDS = 0.5;
 /**
  * Separación / fusión: amortiguamiento crítico (ζ ≈ 1), sin rebote ni frenazo final.
  * ~0,42 s hasta el 99 %: lo bastante largo para leerse como un solo gesto continuo.
@@ -87,4 +93,29 @@ export function dockFrame(p: number, containerW: number, withSearch: boolean): D
   const camX = lerp(ax0 + slotCenter(CAMERA_SLOT, capW), containerW - GLASS_H / 2, t);
   const camD = lerp(CAMERA_IN, GLASS_H, smooth(t));
   return { ax, aw, capW, bx, bw, camX, camD };
+}
+
+/**
+ * Un muelle como curva CSS `linear()` y su duración (ms), para animaciones WAAPI que deben ir al ritmo del dock.
+ * Se simula una vez (de 0 a 1) y se muestrea; sin soporte de `linear()`, una curva de salida suave.
+ */
+export function springEase(conf: { stiffness: number; damping: number; mass: number }, samples = 48): { duration: number; easing: string } {
+  const dt = 1 / 1000;
+  let x = 0;
+  let v = 0;
+  const xs: number[] = [0];
+  for (let ms = 1; ms <= 2000; ms += 1) {
+    v += ((-conf.stiffness * (x - 1) - conf.damping * v) / conf.mass) * dt;
+    x += v * dt;
+    xs.push(x);
+    if (Math.abs(x - 1) < 0.0015 && Math.abs(v) < 0.02) break;
+  }
+  const duration = xs.length - 1;
+  const points = Array.from({ length: samples + 1 }, (_, i) => {
+    const at = Math.round((i / samples) * duration);
+    return i === samples ? '1' : xs[at].toFixed(4);
+  });
+  const curve = `linear(${points.join(', ')})`;
+  const ok = typeof CSS !== 'undefined' && CSS.supports?.('animation-timing-function', curve);
+  return { duration, easing: ok ? curve : 'cubic-bezier(0.22, 0.9, 0.24, 1)' };
 }

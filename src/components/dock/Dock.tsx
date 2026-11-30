@@ -194,14 +194,15 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
       contentA: { el: contentA.current, deps: morph, transform: (v) => translateX(frame(v).ax) },
       contentAInner: { el: contentAInner.current, deps: morph, transform: (v) => translateX(frame(v).aw - capW) },
       contentACounter: { el: contentACounter.current, deps: morph, transform: (v) => translateX(capW - frame(v).aw) },
-      // Indicador: viaja con el muelle de referencia, se estira en campana según el recorrido y se apaga al recogerse.
+      // Indicador: una lente que se desliza. Al viajar se ensancha un poco y se eleva (crece también en alto, sin
+      // aplastarse) y vuelve a su tamaño al llegar; se apaga al recogerse.
       indicator: {
         el: indicatorRef.current,
         deps: ['morph', 'slot'],
         transform: (v) => {
           const k = travel(v.slot);
           const x = lerp(slotCenter(v.slot, capW), HALF, morphed(v)) - INDICATOR / 2;
-          return `translateX(${px(x)}) scale(${(1 + 0.16 * k).toFixed(4)}, ${(1 - 0.12 * k).toFixed(4)})`;
+          return `translateX(${px(x)}) scale(${(1 + 0.14 * k).toFixed(4)}, ${(1 + 0.06 * k).toFixed(4)})`;
         },
         opacity: (v) => (active < 0 ? 0 : 1 - smooth(span(v.morph, 0.15, 0.55))),
       },
@@ -381,7 +382,7 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
                             else scrollRef.current?.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
                           }}
                           className={cn(
-                            'glass-label absolute left-0 top-0 grid place-items-center rounded-full',
+                            'glass-label absolute left-0 top-0 grid place-items-center rounded-full transition-colors duration-500 ease-out',
                             isActive ? 'text-slate-950 dark:text-white' : 'text-slate-600 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white',
                           )}
                           style={{ width: GLASS_H, height: GLASS_H, pointerEvents: hidden ? 'none' : 'auto' }}

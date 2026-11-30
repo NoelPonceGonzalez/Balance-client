@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dock } from '@/components/dock/Dock';
 import { DockSearchProvider } from '@/components/dock/dock-search';
+import { NAV_SPRING, springEase } from '@/components/dock/dock-motion';
 import { LayoutDashboard, Target, Settings, ArrowLeftRight, LineChart } from 'lucide-react';
 import { FixedCheck } from '@/components/FixedCheck';
 import { OfferNotice } from '@/components/OfferNotice';
@@ -19,6 +20,11 @@ const ITEMS = [
 export type Section = (typeof ITEMS)[number]['id'] | 'settings';
 
 const ChromeHidden = createContext<(hidden: boolean) => void>(() => {});
+
+/** Orden de las pantallas en el dock (la cámara ocupa el hueco 2): decide hacia dónde entra la nueva. */
+const PLACE: Record<Section, number> = { dashboard: 0, market: 1, plans: 3, movements: 4, settings: 5 };
+/** Desplazamiento lateral con el que entra una pantalla (px): poco, solo para que acompañe a la lente del dock. */
+const PAGE_SHIFT = 22;
 
 /**
  * Campana y Ajustes. Sin barra superior (petición del propietario, 2026-11-30): el Resumen los coloca a la derecha
@@ -59,6 +65,31 @@ export function Shell({
   const hideChrome = useCallback((hidden: boolean) => setBare(hidden), []);
   const scrollRef = useRef<HTMLElement>(null);
   const bandRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const shownSection = useRef(section);
+
+  // Cambio de pantalla desde el dock: la nueva entra con el mismo muelle que la lente del indicador (deslizándose
+  // un poco desde el lado hacia el que viaja la lente) y un fundido algo más corto. Antes era un fundido de 0,5 s
+  // con curva exponencial: en ~0,15 s ya estaba casi entera y se leía como un salto. WAAPI: va en el compositor
+  // aunque el hilo principal esté montando la pantalla nueva.
+  useLayoutEffect(() => {
+    const from = shownSection.current;
+    shownSection.current = section;
+    const page = pageRef.current;
+    if (from === section || !page) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const dir = Math.sign(PLACE[section] - PLACE[from]) || 1;
+    const { duration, easing } = springEase(NAV_SPRING);
+    const slide = page.animate(
+      [{ transform: `translate3d(${dir * PAGE_SHIFT}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
+      { duration, easing },
+    );
+    const fade = page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 480, easing: 'cubic-bezier(0.33, 0, 0.2, 1)' });
+    return () => {
+      slide.cancel();
+      fade.cancel();
+    };
+  }, [section]);
 
   useEffect(() => {
     const scroller = scrollRef.current;
@@ -184,7 +215,9 @@ export function Shell({
           Resumen (useShellActions) y la descarga de la app en Ajustes. El contenido empieza bajo la zona segura. */}
       <main ref={scrollRef} className="app-scroll relative z-10 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4 md:px-8">
         <div ref={bandRef} className="relative min-w-0 origin-top">
-          <ShellActions.Provider value={bare ? null : actions}>{children}</ShellActions.Provider>
+          <div ref={pageRef} className="min-w-0">
+            <ShellActions.Provider value={bare ? null : actions}>{children}</ShellActions.Provider>
+          </div>
         </div>
       </main>
       <Dock section={section} onChange={onChange} onTicket={onTicket} scrollRef={scrollRef} />

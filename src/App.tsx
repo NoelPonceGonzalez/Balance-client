@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
 import { Shell, type Section } from '@/components/Shell';
 import { api, ApiError } from '@/lib/api';
 import { forgetWallets, loadWallets } from '@/lib/wallet-accounts';
@@ -283,18 +282,14 @@ export default function App() {
       user={user}
       onSettled={() => setBooks((value) => value + 1)}
     >
-      <motion.div
-        key={section}
-        initial={window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      >
+      {/* La entrada de cada pantalla la hace Shell, al ritmo del indicador del dock. */}
+      <>
         {section === 'dashboard' && <Dashboard heroMs={heroMs} home={home} books={books} />}
         {section === 'market' && <Market focusListing={focusListing} focusTick={focusTick} focusSkin={focusSkin} />}
         {section === 'plans' && <Plans books={books} userId={user.id} focusId={focusPlan} focusTick={focusTick} />}
         {section === 'movements' && <Movements />}
         {section === 'settings' && <Settings user={user} heroMs={heroMs} onHero={changeHero} onUser={setUser} onLogout={logout} />}
-      </motion.div>
+      </>
       {junta && (
         <JoinTrip
           code={junta}

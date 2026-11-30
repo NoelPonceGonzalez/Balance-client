@@ -1303,6 +1303,7 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
   const stageKey = asset ? `asset:${asset.key}` : skinDesk ? `skin:${skinDesk.name}:${skinDesk.paintIndex ?? ''}` : market;
   const scrollFrame = useRef(0);
   const placeStage = (node: HTMLDivElement | null) => {
+    if (node) stageRef.current = node;
     if (!node) return;
     const scroller = node.closest<HTMLElement>('.app-scroll');
     const target = scrollNext.current;
@@ -1317,10 +1318,21 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
     apply();
   };
   useEffect(() => () => window.cancelAnimationFrame(scrollFrame.current), []);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const remember = (to: number | null) => {
     const scroller = rootRef.current?.closest<HTMLElement>('.app-scroll');
     if (scroller) scrollMemo.current.set(stageKey, scroller.scrollTop);
     scrollNext.current = to;
+    // Entrar desde media página (portada → Cripto, lista → detalle): el contenedor sube a su sitio YA, en el mismo
+    // toque, y la pantalla que se va se desplaza lo mismo hacia arriba para quedarse quieta donde estaba mientras
+    // sale. Antes salía a media página y, al terminar, la nueva (con su carga) aparecía ahí y saltaba arriba.
+    const stage = stageRef.current;
+    if (!scroller || !stage || to == null) return;
+    const delta = scroller.scrollTop - to;
+    if (Math.abs(delta) < 1) return;
+    const base = parseFloat(getComputedStyle(stage).marginTop) || 0;
+    stage.style.marginTop = `${base - delta}px`;
+    scroller.scrollTop = to;
   };
 
   if (error && !data) return <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{error}</p>;
