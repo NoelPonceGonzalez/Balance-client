@@ -14,6 +14,7 @@ import { ActionBar, FormGroup, Notice, OpSummary, RowDate, RowStatic, RowSwitch,
 import { PieceLogo } from '@/components/finance/PieceLogo';
 import { growFrom, playFlip } from '@/lib/flip';
 import { api, ApiError } from '@/lib/api';
+import { createIntent } from '@/lib/idempotency';
 import { formatDay, formatNumber } from '@/lib/format';
 import { CATEGORIES } from '@/lib/labels';
 import { FormProblem, saveErrorText } from '@/lib/save-feedback';
@@ -135,6 +136,8 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
   const startSnap = useRef(snap);
   const dirty = snap !== startSnap.current && state !== 'saved' && !partial;
   const sending = useRef(false);
+  // B018: una clave por guardado; se repite si se vuelve a guardar lo mismo sin confirmación del servidor.
+  const [intent] = useState(createIntent);
   const closeRef = useRef<(() => void) | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const quantityRef = useRef<HTMLInputElement>(null);
@@ -159,8 +162,9 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
 
   const post = async (body: Record<string, unknown>, confirmDuplicate: boolean) => {
     const payload = { ...body, confirmDuplicate };
-    if (editing) await api(`/api/movements/${editing}`, { method: 'PATCH', body: JSON.stringify(payload) });
-    else await api('/api/movements', { method: 'POST', body: JSON.stringify(payload) });
+    const idempotencyKey = intent.keyFor([editing || 'new', body]);
+    if (editing) await api(`/api/movements/${editing}`, { method: 'PATCH', body: JSON.stringify(payload), idempotencyKey });
+    else await api('/api/movements', { method: 'POST', body: JSON.stringify(payload), idempotencyKey });
   };
 
   const save = async (confirmDuplicate = false) => {
@@ -175,6 +179,7 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
 
   // Guardado confirmado por el servidor: el visto acompaña a la hoja mientras se va; la lista se refresca a la vez.
   const finished = () => {
+    intent.settle();
     setState('saved');
     void Promise.resolve().then(onSaved).catch(() => {});
     window.requestAnimationFrame(() => (closeRef.current ? closeRef.current() : onClose()));

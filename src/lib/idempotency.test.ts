@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createIntent, idempotentWrite, newIdempotencyKey } from './idempotency.ts';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+test('claves únicas con forma de UUID v4, también sin randomUUID (HTTP en la red local)', () => {
+  const keys = new Set(Array.from({ length: 500 }, () => newIdempotencyKey()));
+  assert.equal(keys.size, 500);
+  for (const key of keys) assert.match(key, UUID);
+  const original = globalThis.crypto.randomUUID;
+  try {
+    Object.defineProperty(globalThis.crypto, 'randomUUID', { value: undefined, configurable: true });
+    const fallback = new Set(Array.from({ length: 200 }, () => newIdempotencyKey()));
+    assert.equal(fallback.size, 200);
+    for (const key of fallback) assert.match(key, UUID);
+  } finally {
+    Object.defineProperty(globalThis.crypto, 'randomUUID', { value: original, configurable: true });
+  }
+});
+
+test('la misma intención conserva la clave; otros datos u otra operación confirmada, clave nueva', () => {
+  const intent = createIntent();
+  const first = intent.keyFor(['new', { amount: 30, accountId: 'a', type: 'expense' }]);
+  assert.equal(intent.keyFor(['new', { type: 'expense', accountId: 'a', amount: 30 }]), first, 'el orden de los campos no cambia la intención');
+  const other = intent.keyFor(['new', { amount: 31, accountId: 'a', type: 'expense' }]);
+  assert.notEqual(other, first);
+  assert.equal(intent.keyFor(['new', { amount: 30, accountId: 'a', type: 'expense' }]), first, 'volver a los mismos datos sin confirmar reutiliza la clave');
+  intent.settle();
+  assert.notEqual(intent.keyFor(['new', { amount: 30, accountId: 'a', type: 'expense' }]), first, 'tras confirmar, una compra idéntica es otra operación');
+});
+
+test('solo las escrituras que el servidor reconoce por su clave se marcan como idempotentes', () => {
+  const id = '0123456789abcdef01234567';
+  assert.equal(idempotentWrite('POST', '/api/movements'), true);
+  assert.equal(idempotentWrite('post', '/api/movements?x=1'), true);
+  assert.equal(idempotentWrite('PATCH', `/api/movements/${id}`), true);
+  assert.equal(idempotentWrite('DELETE', `/api/movements/${id}`), true);
+  assert.equal(idempotentWrite('POST', '/api/limits'), true);
+  assert.equal(idempotentWrite('POST', `/api/limits/${id}/cancel`), true);
+  assert.equal(idempotentWrite('GET', '/api/movements'), false);
+  assert.equal(idempotentWrite('POST', '/api/market/listen'), false);
+  assert.equal(idempotentWrite('POST', '/api/plans/tique'), false);
+  assert.equal(idempotentWrite('PATCH', `/api/holdings/${id}`), false);
+});

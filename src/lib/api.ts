@@ -1,3 +1,5 @@
+import { idempotentWrite, newIdempotencyKey } from './idempotency';
+
 export function keepGate(gate: string | undefined) {
   if (!gate) return;
   sessionStorage.setItem('pat_gate', gate);
@@ -28,16 +30,40 @@ export function apiIdle(): boolean {
   return inflight === 0;
 }
 
-export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+export type ApiOptions = RequestInit & {
+  /** Clave de la intención (B018). Si falta en una escritura idempotente, `api()` crea una para sus reintentos. */
+  idempotencyKey?: string;
+};
+
+function withKey(init: RequestInit, key: string): RequestInit {
+  const headers = new Headers(init.headers);
+  headers.set('Idempotency-Key', key);
+  return { ...init, headers };
+}
+
+/**
+ * Lecturas: hasta 4 intentos ante estado 0 o 500, como siempre.
+ * Escrituras (B018): solo se repiten solas si el servidor las reconoce por su clave de idempotencia (movimientos y
+ * órdenes límite), y siempre con la misma clave; así un reintento tras perder la respuesta no duplica. PUT y DELETE
+ * son idempotentes por definición y se reintentan como antes. El resto de POST y PATCH se envía una sola vez.
+ */
+export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  const { idempotencyKey, ...init } = options;
+  const method = (init.method || 'GET').toUpperCase();
+  const read = method === 'GET' || method === 'HEAD';
+  const keyed = !read && idempotentWrite(method, path);
+  const key = keyed ? idempotencyKey || newIdempotencyKey() : idempotencyKey;
+  const request = key ? withKey(init, key) : init;
+  const tries = read || keyed || method === 'PUT' || method === 'DELETE' ? 4 : 1;
   let last: unknown;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  for (let attempt = 0; attempt < tries; attempt += 1) {
     try {
-      return await apiOnce<T>(path, options);
+      return await apiOnce<T>(path, request);
     } catch (error) {
       last = error;
       const status = error instanceof ApiError ? error.status : 0;
       if ((status !== 0 && status !== 500) || (error instanceof ApiError && error.code === 'timeout')) throw error;
-      if (attempt === 3) break;
+      if (attempt === tries - 1) break;
       await new Promise((resolve) => setTimeout(resolve, 350));
     }
   }

@@ -10,6 +10,7 @@ import { LimitOrders } from '@/components/LimitOrders';
 import { Modal } from '@/components/Modal';
 import { TaxReportPanel } from '@/components/TaxReportPanel';
 import { api, ApiError } from '@/lib/api';
+import { createIntent } from '@/lib/idempotency';
 import { loadMovementPages } from '@/lib/history';
 import { formatDay, formatEur, formatNumber } from '@/lib/format';
 import { TYPE_LABEL } from '@/lib/labels';
@@ -142,6 +143,8 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
   const [formMore, setFormMore] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState(false);
+  // B018: una clave por guardado; se repite si se vuelve a guardar lo mismo sin confirmación del servidor.
+  const [intent] = useState(createIntent);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(() => remembered(firstKey) != null);
@@ -289,9 +292,12 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
       holdingId: draft.holdingId || null,
       confirmDuplicate,
     };
+    const { confirmDuplicate: _confirm, ...intended } = body;
+    const idempotencyKey = intent.keyFor([editing || 'new', intended]);
     try {
-      if (editing) await api(`/api/movements/${editing}`, { method: 'PATCH', body: JSON.stringify(body) });
-      else await api('/api/movements', { method: 'POST', body: JSON.stringify(body) });
+      if (editing) await api(`/api/movements/${editing}`, { method: 'PATCH', body: JSON.stringify(body), idempotencyKey });
+      else await api('/api/movements', { method: 'POST', body: JSON.stringify(body), idempotencyKey });
+      intent.settle();
       setDraft(null);
       setEditing(null);
       setDuplicate(false);

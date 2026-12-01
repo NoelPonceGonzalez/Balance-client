@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { createIntent } from '@/lib/idempotency';
 import { formatAgo, formatEur, formatNumber, formatPct } from '@/lib/format';
 import { saveErrorText } from '@/lib/save-feedback';
 import type { HoldingRow } from '@/lib/types';
@@ -67,6 +68,8 @@ export function LimitOrders({ holdings, onBooked }: { holdings: HoldingRow[]; on
   const [asking, setAsking] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const sending = useRef(false);
+  // B018: una clave por orden; se repite si se vuelve a guardar la misma orden sin confirmación del servidor.
+  const [intent] = useState(createIntent);
   const seenFills = useRef<Set<string> | null>(null);
   const pickAsset = useCallback((next: Asset) => { setAsset(next); setProblem(''); }, []);
 
@@ -119,10 +122,13 @@ export function LimitOrders({ holdings, onBooked }: { holdings: HoldingRow[]; on
     sending.current = true;
     setBusy(true);
     try {
+      const order = { asset, spendEur: spend, limitPrice: limit, limitCurrency, holdingId };
       await api('/api/limits', {
         method: 'POST',
-        body: JSON.stringify({ asset, spendEur: spend, limitPrice: limit, limitCurrency, holdingId }),
+        body: JSON.stringify(order),
+        idempotencyKey: intent.keyFor(order),
       });
+      intent.settle();
       setSaved(`Orden guardada en espera: ${NAMES[asset]} · ${formatEur(spend)} a ${priceText({ limitPrice: limit, limitCurrency })}.`);
       setOpen(false);
       await load().catch(() => undefined);
