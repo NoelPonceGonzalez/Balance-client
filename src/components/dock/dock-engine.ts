@@ -122,10 +122,13 @@ const timelineNow = () => {
 export class DockAnimator {
   private springs: Record<string, Spring> = {};
   private tracks = new Map<string, LiveTrack>();
-  private loop = 0;
-  private loopUntil = 0;
-  /** Se llama en cada fotograma mientras haya movimiento (solo para lo que no puede ir al compositor). */
-  onFrame: ((v: Values) => void) | null = null;
+  /**
+   * Se llama una vez por cada `plan()` con el instante de inicio y el de reposo (reloj de performance.now()), para lo
+   * que no puede ir al compositor (refracción SVG). F.3.A: antes era un requestAnimationFrame durante todo el
+   * movimiento; cada fotograma del hilo principal obligaba al navegador a recalcular los estilos de todos los elementos
+   * animados del dock (~10 ms por fotograma en un Android medio). Sin bucle, el movimiento lo pinta solo el compositor.
+   */
+  onPlan: ((now: number, end: number) => void) | null = null;
 
   constructor(confs: Record<string, SpringConf>, initial: Values) {
     for (const name of Object.keys(confs)) this.springs[name] = new Spring(confs[name], initial[name] ?? 0);
@@ -175,8 +178,7 @@ export class DockAnimator {
         track.anim = null;
         this.settle(track, v);
       }
-      this.stopLoop();
-      this.onFrame?.(v);
+      this.onPlan?.(now, now);
       return;
     }
     // Fotogramas clave adaptativos (D079): antes, uno cada 8,3 ms durante todo el recorrido (~140 por elemento y
@@ -217,7 +219,7 @@ export class DockAnimator {
         if (track.anim === anim) track.anim = null;
       };
     }
-    this.startLoop(now + horizon);
+    this.onPlan?.(now, now + horizon);
   }
 
   /** Instantes (ms desde `now`) de los fotogramas clave: siempre 0 y `horizon`; entre medias, los mínimos necesarios. */
@@ -264,27 +266,8 @@ export class DockAnimator {
     if (track.opacity) el.style.opacity = track.opacity(v).toFixed(4);
   }
 
-  private startLoop(until: number) {
-    if (!this.onFrame) return;
-    this.loopUntil = Math.max(this.loopUntil, until);
-    if (this.loop) return;
-    const tick = () => {
-      const now = performance.now();
-      const done = now >= this.loopUntil;
-      this.onFrame?.(this.values(done ? this.loopUntil + 1 : now));
-      this.loop = done ? 0 : window.requestAnimationFrame(tick);
-    };
-    this.loop = window.requestAnimationFrame(tick);
-  }
-
-  private stopLoop() {
-    if (this.loop) window.cancelAnimationFrame(this.loop);
-    this.loop = 0;
-    this.loopUntil = 0;
-  }
-
   dispose() {
-    this.stopLoop();
+    this.onPlan = null;
     for (const track of this.tracks.values()) track.anim?.cancel();
     this.tracks.clear();
   }

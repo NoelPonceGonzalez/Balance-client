@@ -21,6 +21,7 @@ import { ArrowLeftRight, Camera, LayoutDashboard, LineChart, Search, Target, X }
 import { canRefract } from '@/components/LiquidGlass';
 import { dockRoomFor, useDockShift } from '@/components/dock-shift';
 import { MorphGlass, type GlassHandle } from '@/components/dock/MorphGlass';
+import type { DockFrame as DockFrameT } from '@/components/dock/dock-motion';
 import { DockAnimator, px, type Track, type Values } from '@/components/dock/dock-engine';
 import { useDockSearchControl } from '@/components/dock/dock-search';
 import {
@@ -43,9 +44,20 @@ const HALF = GLASS_H / 2;
 /**
  * La refracción se pinta desde el hilo principal y llega a pantalla uno o varios fotogramas después que la forma, que va
  * en el compositor. Si su mapa se quedara corto, su canto derecho redondeado se vería dentro del cristal como rayas
- * verticales: se usa el mayor ancho que tendrá la forma en los próximos 150 ms (en reposo, el ancho exacto).
+ * verticales: el mapa nunca es más estrecho que el mayor ancho de la forma en los próximos 160 ms (D075).
+ *
+ * F.3.A: cada cambio del mapa invalida el filtro y obliga a recalcular estilos y repintar todo el cristal en el hilo
+ * principal (era el coste de cada fotograma del dock en Android). Ahora se cambia a saltos: al crecer, se reserva el
+ * ancho de los próximos 320 ms; al encoger, solo cuando sobran más de REFRACT_SLACK px. En movimiento el canto del mapa
+ * puede ir unos px por fuera del cristal (no se ve); en reposo, el ancho exacto como siempre. Sin bucle por fotograma: ver `onPlan`.
  */
-const REFRACT_LEAD = [25, 50, 75, 100, 125, 150];
+const REFRACT_NEAR = [40, 80, 120, 160];
+const REFRACT_FAR = [200, 240, 280, 320];
+const REFRACT_SLACK = 36;
+/** Paso con el que se recorre la trayectoria para decidir los cambios del mapa (ms). */
+const REFRACT_STEP = 16;
+/** Los temporizadores se adelantan un poco: llegan tarde, nunca antes. */
+const REFRACT_EARLY = 24;
 
 /** Teclado: el mismo muelle de antes para subir el dock o esconderlo. */
 const KEYBOARD_SPRING = { stiffness: 420, damping: 40, mass: 0.9 };
@@ -54,25 +66,46 @@ const HIDE_SPRING = { ...KEYBOARD_SPRING, restDelta: 0.002, restSpeed: 0.02 };
 /** Por debajo de esto no es un teclado en pantalla (barras del navegador, zoom). */
 const MIN_KEYBOARD = 140;
 
-/** Altura del teclado en pantalla (visualViewport). 0 si no hay teclado. */
+/**
+ * Altura del teclado en pantalla (visualViewport). 0 si no hay teclado.
+ * F.3.A: Android manda decenas de eventos mientras el teclado sube; antes cada uno volvía a pintar el dock y lanzaba un
+ * muelle nuevo. Ahora abrir o cerrar el teclado se aplica al momento y los ajustes de altura se agrupan hasta que los
+ * eventos se calman (un solo muelle por gesto, retomado desde su posición y velocidad reales).
+ */
+const KEYBOARD_SETTLE = 140;
 function useKeyboardInset(): number {
   const [inset, setInset] = useState(0);
   useEffect(() => {
     const view = window.visualViewport;
     if (!view) return;
-    const read = () => {
-      const next = Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop));
-      setInset((prev) => (Math.abs(prev - next) < 2 ? prev : next));
+    let shown = 0;
+    let timer = 0;
+    const measure = () => {
+      const raw = Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop));
+      return raw > MIN_KEYBOARD ? raw : 0;
     };
-    read();
+    const apply = (next: number) => {
+      if (Math.abs(next - shown) < 2) return;
+      shown = next;
+      setInset(next);
+    };
+    const read = () => {
+      const next = measure();
+      window.clearTimeout(timer);
+      // Aparece o desaparece: al momento. Solo cambia de altura: cuando los eventos se calman.
+      if ((next === 0) !== (shown === 0)) apply(next);
+      else timer = window.setTimeout(() => apply(measure()), KEYBOARD_SETTLE);
+    };
+    apply(measure());
     view.addEventListener('resize', read);
     view.addEventListener('scroll', read);
     return () => {
+      window.clearTimeout(timer);
       view.removeEventListener('resize', read);
       view.removeEventListener('scroll', read);
     };
   }, []);
-  return inset > MIN_KEYBOARD ? inset : 0;
+  return inset;
 }
 
 /**
@@ -164,6 +197,9 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
   const camIconRef = useRef<HTMLSpanElement>(null);
   const camShadowRef = useRef<HTMLSpanElement>(null);
   const travelFrom = useRef(Math.max(0, active));
+  const refractCues = useRef<number[]>([]);
+  /** Ancho aplicado ahora mismo a cada mapa de refracción (NaN: aún ninguno). */
+  const refractMap = useRef({ a: Number.NaN, b: Number.NaN });
   const lastActive = useRef(active);
 
   // Al cruzar un umbral (o cambiar de pestaña, de pantalla o de tamaño): nuevos objetivos y un solo cálculo.
@@ -271,16 +307,51 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
       });
     }
     // Refracción SVG (solo Chromium): su mapa depende del ancho y no puede ir al compositor. Solo mientras hay movimiento.
-    engine.onFrame = canRefract
-      ? (v) => {
-        const now = performance.now();
-        const ahead = [frame(v), ...REFRACT_LEAD.map((lead) => frame(engine.values(now + lead)))];
-        glassA.current?.refract(Math.max(...ahead.map((f) => f.aw)));
-        if (withSearch) glassB.current?.refract(Math.max(...ahead.map((f) => f.bw)));
+    // Refracción por citas (F.3.A): el recorrido de los muelles se conoce al planificar, así que se calcula aquí en qué
+    // instantes hay que mover el canto del mapa y se programan esos pocos cambios con temporizadores. Entre medias el
+    // hilo principal no hace nada y el compositor pinta solo.
+    // Pantalla, tamaño o cristales nuevos: el mapa se vuelve a fijar desde cero en el primer plan.
+    refractMap.current = { a: Number.NaN, b: Number.NaN };
+    const clearCues = () => {
+      for (const id of refractCues.current) window.clearTimeout(id);
+      refractCues.current = [];
+    };
+    engine.onPlan = canRefract
+      ? (now, end) => {
+        clearCues();
+        const at = (time: number) => frame(engine.values(time));
+        const rule = (applied: number, of: (f: DockFrameT) => number, time: number) => {
+          const need = Math.max(of(at(time)), ...REFRACT_NEAR.map((lead) => of(at(time + lead))));
+          if (applied >= need - 0.5 && applied - need <= REFRACT_SLACK) return applied;
+          return Math.max(need, ...REFRACT_FAR.map((lead) => of(at(time + lead))));
+        };
+        const cues: { time: number; a?: number; b?: number }[] = [];
+        let a = refractMap.current.a;
+        let b = refractMap.current.b;
+        for (let time = now; time < end; time += REFRACT_STEP) {
+          const nextA = rule(a, (f) => f.aw, time);
+          const nextB = withSearch ? rule(b, (f) => f.bw, time) : b;
+          if (nextA !== a || nextB !== b) cues.push({ time, a: nextA !== a ? nextA : undefined, b: nextB !== b ? nextB : undefined });
+          a = nextA;
+          b = nextB;
+        }
+        // En reposo, el ancho exacto (como siempre).
+        const rest = at(end + 1);
+        cues.push({ time: end, a: rest.aw, b: withSearch ? rest.bw : undefined });
+        const run = (cue: (typeof cues)[number]) => {
+          if (cue.a != null && cue.a !== refractMap.current.a) { refractMap.current.a = cue.a; glassA.current?.refract(cue.a); }
+          if (cue.b != null && cue.b !== refractMap.current.b) { refractMap.current.b = cue.b; glassB.current?.refract(cue.b); }
+        };
+        for (const cue of cues) {
+          const delay = cue.time - performance.now() - REFRACT_EARLY;
+          if (delay <= 0) run(cue);
+          else refractCues.current.push(window.setTimeout(() => run(cue), delay));
+        }
       }
       : null;
     engine.replace(tracks);
     engine.plan();
+    return clearCues;
   }, [engine, width, withSearch, active, shown, reduceMotion]);
 
   // Pulsación física: hundimiento con su muelle (solo la pista del cristal A) y algo más de luz en el material.
@@ -356,7 +427,8 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
   const lift = focused ? -(keyboard || guess) : 0;
   const hide = keyboard > 0 && !focused;
   useLayoutEffect(() => {
-    if (wrapRef.current) hideDistance.current = wrapRef.current.offsetHeight * 1.3;
+    // Distancia para esconder el dock: solo hace falta cuando se esconde (leer offsetHeight fuerza maquetación).
+    if (hide && wrapRef.current && !hideDistance.current) hideDistance.current = wrapRef.current.offsetHeight * 1.3;
     const moved = keys.retarget('lift', lift, reduceMotion);
     const hid = keys.retarget('hide', hide ? 1 : 0, reduceMotion);
     if (moved || hid) keys.plan();
