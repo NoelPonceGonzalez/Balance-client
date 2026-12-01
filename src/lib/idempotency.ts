@@ -24,6 +24,8 @@ const IDEMPOTENT_WRITES: [string, RegExp][] = [
   ['POST', /^\/api\/holdings$/],
   ['PATCH', /^\/api\/holdings\/[a-f0-9]{24}$/i],
   ['POST', /^\/api\/wallets\/[a-f0-9]{24}\/entries$/i],
+  ['POST', /^\/api\/wallets\/import$/],
+  ['POST', /^\/api\/plans\/tique$/],
 ];
 
 export function idempotentWrite(method: string, path: string): boolean {

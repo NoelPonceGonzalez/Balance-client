@@ -10,6 +10,7 @@ import { jelly, quickOut, softSpring } from '@/lib/motion';
 import { formatPct } from '@/lib/format';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { api, ApiError } from '@/lib/api';
+import { createIntent } from '@/lib/idempotency';
 import { classifyLine, fold, groupForKind, isCashName, isLiquidName, looksLikeWallet, paintLine, readWalletText, type PhotoClass, type PhotoRead } from '@/lib/read-wallet';
 import { cachedWallets, loadWallets, type WalletAccount } from '@/lib/wallet-accounts';
 import { PLATFORMS, type PlatformPreset } from '@/lib/platforms';
@@ -785,6 +786,8 @@ export function TicketCam({
   const touched = useRef(false);
   const ocrWorker = useRef<Promise<{ recognize: (image: string, opts?: object, output?: { text?: boolean; blocks?: boolean }) => Promise<{ data: { text: string; blocks?: { paragraphs?: { lines?: { words?: OcrWord[] }[] }[] }[] | null } }>; terminate: () => Promise<unknown> }> | null>(null);
   const [photo, setPhoto] = useState('');
+  // 3.F: el tique entero va en una petición con clave; repetirlo tras perder la respuesta no resta dos veces.
+  const [receiptIntent] = useState(() => createIntent('receipt'));
   const [shot, setShot] = useState<'tique' | 'cartera' | null>(null);
   const [cameraError, setCameraError] = useState('');
   const [cameraTry, setCameraTry] = useState(0);
@@ -1248,9 +1251,13 @@ export function TicketCam({
         return;
       }
       if (where === 'personal') {
-        for (const line of filled) {
-          await api('/api/plans/tique', { method: 'POST', body: JSON.stringify({ name: line.name.trim(), amount: readAmount(line.amount), accountId, receipt }) });
-        }
+        const lines = filled.map((line) => ({ name: line.name.trim(), amount: readAmount(line.amount) }));
+        await api('/api/plans/tique', {
+          method: 'POST',
+          body: JSON.stringify({ lines, accountId, receipt }),
+          idempotencyKey: receiptIntent.keyFor({ lines, accountId, receipt }),
+        });
+        receiptIntent.settle();
       } else {
         await api(`/api/plans/${where}/gasto`, {
           method: 'POST',
