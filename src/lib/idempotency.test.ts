@@ -41,5 +41,12 @@ test('solo las escrituras que el servidor reconoce por su clave se marcan como i
   assert.equal(idempotentWrite('GET', '/api/movements'), false);
   assert.equal(idempotentWrite('POST', '/api/market/listen'), false);
   assert.equal(idempotentWrite('POST', '/api/plans/tique'), false);
-  assert.equal(idempotentWrite('PATCH', `/api/holdings/${id}`), false);
+  assert.equal(idempotentWrite('PATCH', `/api/holdings/${id}`), true, '3.D: el lote de una pieza suma');
+  assert.equal(idempotentWrite('POST', '/api/holdings'), true);
+  assert.equal(idempotentWrite('POST', '/api/accounts'), true);
+  assert.equal(idempotentWrite('POST', '/api/accounts/split'), true);
+  assert.equal(idempotentWrite('PATCH', `/api/accounts/${id}`), true);
+  assert.equal(idempotentWrite('POST', `/api/wallets/${id}/entries`), true);
+  assert.equal(idempotentWrite('DELETE', `/api/holdings/${id}`), false);
+  assert.equal(idempotentWrite('PATCH', `/api/wallets/${id}/entries/${id}`), false);
 });

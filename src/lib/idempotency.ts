@@ -16,6 +16,13 @@ const IDEMPOTENT_WRITES: [string, RegExp][] = [
   ['POST', /^\/api\/limits$/],
   // Cancelar es idempotente en el servidor: cancelar una orden ya cancelada devuelve la orden.
   ['POST', /^\/api\/limits\/[a-f0-9]{24}\/cancel$/i],
+  // 3.D (B027): cuentas, piezas y apuntes de cartera que mueven patrimonio.
+  ['POST', /^\/api\/accounts$/],
+  ['POST', /^\/api\/accounts\/split$/],
+  ['PATCH', /^\/api\/accounts\/[a-f0-9]{24}$/i],
+  ['POST', /^\/api\/holdings$/],
+  ['PATCH', /^\/api\/holdings\/[a-f0-9]{24}$/i],
+  ['POST', /^\/api\/wallets\/[a-f0-9]{24}\/entries$/i],
 ];
 
 export function idempotentWrite(method: string, path: string): boolean {
