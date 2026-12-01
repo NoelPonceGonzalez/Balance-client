@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useEscapeLayer } from '@/lib/sheet';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bell } from 'lucide-react';
@@ -34,6 +35,12 @@ function noticeKind(item: AppNotification): string {
   if (key.startsWith('reparto:') || key.startsWith('trip-remind:')) return 'Reparto';
   if (item.direction === 'due') return 'Plan';
   return 'Mercado';
+}
+
+/** Escape cierra la bandeja como una capa más: si hay una hoja abierta encima, Escape cierra primero esa. */
+function EscapeLayer({ onEscape }: { onEscape: () => void }) {
+  useEscapeLayer(onEscape);
+  return null;
 }
 
 export function NotificationsBell({ align = 'left', onDue, onPlan, onOffer, onListing }: { align?: 'left' | 'right'; onDue?: (quoteKey: string) => void; onPlan?: (planId: string) => void; onOffer?: (item: AppNotification) => void; onListing?: (listingId: string) => void }) {
@@ -134,6 +141,11 @@ export function NotificationsBell({ align = 'left', onDue, onPlan, onOffer, onLi
 
   const still = prefersStill();
   const fromBell = align === 'right' ? -8 : 8;
+  const closeFromKeyboard = () => {
+    setOpen(false);
+    buttonRef.current?.focus({ preventScroll: true });
+  };
+
   const panel = (
     <AnimatePresence>
     {open && spot && (
@@ -247,6 +259,7 @@ export function NotificationsBell({ align = 'left', onDue, onPlan, onOffer, onLi
         <Bell size={18} />
         {unread > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#ea3943] px-1 text-[10px] font-black text-white">{unread}</span>}
       </button>
+      {open && <EscapeLayer onEscape={closeFromKeyboard} />}
       {createPortal(panel, document.body)}
     </div>
   );

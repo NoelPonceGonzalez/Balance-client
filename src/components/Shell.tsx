@@ -209,7 +209,10 @@ export function Shell({
     <ChromeHidden.Provider value={hideChrome}>
     <OfferFocusContext.Provider value={setFocusedOffer}>
     <DockSearchProvider scope={section}>
-    <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--app-bg)] text-[var(--app-text)]">
+    {/* B029: `overflow-clip`, no `overflow-hidden`. Las piezas del dock fuera de pantalla dan ~220 px de desborde
+        horizontal; con `hidden` el contenedor se podía desplazar por programa (foco, teclado del móvil, centrar un
+        elemento) y la pantalla quedaba corrida sin forma de volver. `clip` recorta igual y no es desplazable. */}
+    <div className="relative flex h-dvh flex-col overflow-clip bg-[var(--app-bg)] text-[var(--app-text)]">
       <FixedCheck nonce={dueNonce} focusKey={dueKey} onSettled={onSettled} />
       <OfferNotice focused={focusedOffer} onFocusedClose={() => setFocusedOffer(null)} />
       {/* Sin barra superior (petición del propietario, 2026-11-30): la campana y Ajustes viven en la barra fija del
