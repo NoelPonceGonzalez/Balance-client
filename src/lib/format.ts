@@ -38,12 +38,14 @@ export function formatAgo(iso: string | null | undefined): string {
 
 export function formatEur(value: number | null | undefined): string {
   if (value == null || Number.isNaN(value)) return '—';
-  return EUR.format(value);
+  // RF8 (3.H): lo que se redondea a 0 céntimos se muestra «0,00 €», no «−0,00 €» (−0 o −0,004 €). Solo el texto.
+  return EUR.format(Math.round(value * 100) === 0 ? 0 : value);
 }
 
 export function formatSignedEur(value: number | null | undefined): string {
   if (value == null || Number.isNaN(value)) return '—';
   const abs = formatEur(Math.abs(value));
+  if (Math.round(value * 100) === 0) return abs;
   if (value > 0) return `+${abs}`;
   if (value < 0) return `−${abs}`;
   return abs;

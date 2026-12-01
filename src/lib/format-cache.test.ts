@@ -38,3 +38,10 @@ test('formatDay da el mismo día que un formateador nuevo', () => {
   }
   assert.equal(formatDay(null), '—');
 });
+
+test('RF8 (3.H): lo que se redondea a 0 céntimos se muestra sin signo', () => {
+  assert.equal(formatEur(-0), formatEur(0));
+  assert.equal(formatEur(-0.004), formatEur(0));
+  assert.notEqual(formatEur(-0.006), formatEur(0));
+  assert.equal(formatSignedEur(-0.004), formatEur(0));
+});
