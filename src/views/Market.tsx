@@ -1,6 +1,7 @@
 import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, ChevronLeft, ChevronRight, Crosshair, Heart, Search, Star, X } from 'lucide-react';
+import { BellRing, ChevronLeft, ChevronRight, Crosshair, Heart, Search, Star, X } from 'lucide-react';
+import { useShellActions } from '@/components/Shell';
 import { GlassButton, GlassGroup } from '@/components/GlassButton';
 import { findBrand } from '@/lib/brands';
 import { motion } from 'motion/react';
@@ -1193,6 +1194,8 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
   const [index, setIndex] = useState<MarketCatalogIndex | null>(() => peek<MarketCatalogIndex>('/api/market/catalog-index', 10 * 60_000) ?? null);
   const dir = useRef(1);
   const rootRef = useRef<HTMLDivElement>(null);
+  // F.3.B: notificaciones y Ajustes arriba a la derecha, como en el resto; las herramientas de Mercado, en la segunda línea.
+  const actions = useShellActions();
   const scrollMemo = useRef(new Map<string, number>());
   const scrollNext = useRef<number | null>(null);
   /** La primera pantalla de Mercado entra con la de la sección (Shell); solo se anima a partir del primer cambio. */
@@ -1502,10 +1505,18 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
                 ) : market !== 'all' && gamePack ? (
                   <img src={gamePack.image} alt="" referrerPolicy="no-referrer" className="h-7 w-7 shrink-0 rounded-[9px] bg-white object-cover" />
                 ) : null}
-                <h1 className={cn('min-w-0 flex-1 truncate font-semibold tracking-tight text-slate-950 dark:text-white', market === 'all' ? 'text-[clamp(24px,7.4vw,28px)]' : 'text-[17px]')}>{heading}</h1>
+                <h1 className={cn('min-w-0 flex-1 truncate font-semibold tracking-tight text-slate-950 dark:text-white', market === 'all' ? 'text-[clamp(22px,6.2vw,28px)]' : 'text-[17px]')}>{heading}</h1>
               </>
             )}
             {asset && <span className="flex-1" />}
+            {!asset && actions}
+          </div>
+          <div className="flex min-w-0 items-center justify-between gap-3">
+            <p className="min-w-0 truncate text-[13px] font-medium text-slate-500 dark:text-slate-400" aria-live="polite">
+              {asset ? (asset.sourceLabel || '') : status}
+              {code === 'USD' && !marketReady() ? ' · buscando el cambio del dólar' : code === 'USD' ? ' · en dólares' : ''}
+            </p>
+            <div className="flex shrink-0 items-center gap-2">
             <GlassGroup className="shrink-0 p-[3px]">
               <button type="button" aria-label="CSFloat: buscar ofertas de skins" title="CSFloat" onClick={() => setDesk('csfloat')} className={cn('grid h-8 w-8 place-items-center rounded-full transition-colors active:bg-white/40', desk === 'csfloat' ? 'text-slate-950 dark:text-white' : 'text-slate-600 dark:text-slate-300')}>
                 <Crosshair size={16} aria-hidden />
@@ -1514,16 +1525,10 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
                 <Heart size={16} aria-hidden />
               </button>
               <button type="button" aria-label={signals.length ? `Avisos: ${signals.length} activos` : 'Avisos'} title="Avisos" onClick={() => { setAlertFor(null); setDesk('alerts'); }} className={cn('relative grid h-8 w-8 place-items-center rounded-full transition-colors active:bg-white/40', desk === 'alerts' ? 'text-slate-950 dark:text-white' : 'text-slate-600 dark:text-slate-300')}>
-                <Bell size={16} aria-hidden />
+                <BellRing size={16} aria-hidden />
                 {signals.length > 0 && <span aria-hidden className="absolute right-0.5 top-0.5 grid h-[15px] min-w-[15px] place-items-center rounded-full bg-slate-950 px-1 text-[10px] font-bold leading-none text-white dark:bg-white dark:text-slate-950">{signals.length}</span>}
               </button>
             </GlassGroup>
-          </div>
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <p className="min-w-0 truncate text-[13px] font-medium text-slate-500 dark:text-slate-400" aria-live="polite">
-              {asset ? (asset.sourceLabel || '') : status}
-              {code === 'USD' && !marketReady() ? ' · buscando el cambio del dólar' : code === 'USD' ? ' · en dólares' : ''}
-            </p>
             <GlassGroup className="shrink-0 p-[3px] text-[12px] font-bold" role="group" aria-label="Moneda de los precios">
               {(['EUR', 'USD'] as const).map((id) => (
                 <button
@@ -1538,6 +1543,7 @@ function MarketScreen({ focusListing, focusTick = 0, focusSkin = null }: { focus
                 </button>
               ))}
             </GlassGroup>
+            </div>
           </div>
           {!asset && (market === 'cs2' || (market === 'all' && homeQuiet)) && needle.length >= 2 && (
             <div className="relative mt-1">

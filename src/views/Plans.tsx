@@ -9,6 +9,7 @@ import { OriginGlyph, OriginPicker } from '@/components/OriginMark';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { markReady, arriveTokenNow } from '@/components/QuietLoad';
 import { Segmented } from '@/components/Segmented';
+import { useShellActions } from '@/components/Shell';
 import { Bone } from '@/components/Skeleton';
 import { captureFlip, playFlip } from '@/lib/flip';
 import { cachedApi, peek } from '@/lib/query';
@@ -649,6 +650,8 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
   const current = items.find((item) => docId(item.plan) === selected) || null;
   const plan = current?.plan;
   const rootRef = useRef<HTMLDivElement>(null);
+  // F.3.B: cabecera contextual con notificaciones y Ajustes, igual que en las demás pantallas.
+  const actions = useShellActions();
   const listScroll = useRef(0);
   const [rise] = useState(() => !plansSeen);
   useEffect(() => { plansSeen = true; }, []);
@@ -1042,6 +1045,12 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
 
   return (
     <div ref={rootRef} className={embedded ? 'space-y-4' : 'mx-auto max-w-3xl space-y-4'}>
+      {!embedded && !plan && (
+        <div className="sticky -top-2 z-20 -mx-4 flex min-h-12 items-center justify-between gap-2 bg-[var(--app-bg)] px-4 py-1 md:-mx-8 md:px-8">
+          <h1 className="min-w-0 truncate text-[clamp(22px,6.2vw,28px)] font-semibold tracking-tight">Planes</h1>
+          {actions}
+        </div>
+      )}
       {plan && (
         <div className="sticky -top-2 z-30 -mt-2 mx-[calc(50%-50vw)] bg-[var(--app-bg)] px-3 pb-4 pt-4 sm:px-4 md:px-8">
           <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-8 bg-gradient-to-b from-[var(--app-bg)] to-transparent" />

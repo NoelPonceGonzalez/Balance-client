@@ -6,6 +6,8 @@ import { RowBones } from '@/components/Skeleton';
 import { cachedApi, cacheEpoch, onCacheReset, peek } from '@/lib/query';
 import { Field, Input, fieldClass } from '@/components/ui/Input';
 import { EntrySheet } from '@/components/EntrySheet';
+import { useShellActions } from '@/components/Shell';
+import { Download } from 'lucide-react';
 import { LimitOrders } from '@/components/LimitOrders';
 import { Modal } from '@/components/Modal';
 import { TaxReportPanel } from '@/components/TaxReportPanel';
@@ -143,6 +145,8 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
   const [formMore, setFormMore] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState(false);
+  // F.3.B: notificaciones y Ajustes en el mismo sitio en todas las pantallas (sin barra superior global).
+  const actions = useShellActions();
   // B018: una clave por guardado; se repite si se vuelve a guardar lo mismo sin confirmación del servidor.
   const [intent] = useState(createIntent);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -339,10 +343,14 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
   return (
     <div className={embedded ? 'space-y-4' : 'mx-auto max-w-3xl space-y-5'}>
       <div className={embedded ? 'flex items-center justify-between gap-3' : 'sticky -top-2 z-20 -mx-4 flex items-center justify-between gap-3 bg-[var(--app-bg)] px-4 py-2 md:-mx-8 md:px-8'}>
-        <h2 className={embedded ? 'text-lg font-semibold tracking-tight' : 'text-2xl font-semibold tracking-tight'}>Movimientos</h2>
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={() => { setTaxYear(year || initialYear); setExportOpen(true); }} className="-m-2 rounded-full p-2 text-sm font-semibold text-slate-500 active:bg-slate-100 dark:active:bg-white/10">Descargar</button>
-          <button type="button" onClick={() => { setEditing(null); setDuplicate(false); setFormMore(false); setDraft(emptyDraft(accounts[0] ? docId(accounts[0]) : '')); }} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-semibold text-white dark:bg-white dark:text-slate-950">Nuevo</button>
+        <h2 className={embedded ? 'text-lg font-semibold tracking-tight' : 'min-w-0 truncate text-[clamp(22px,6.2vw,28px)] font-semibold tracking-tight'}>Movimientos</h2>
+        <div className="flex shrink-0 items-center gap-1">
+          <button type="button" onClick={() => { setTaxYear(year || initialYear); setExportOpen(true); }} aria-label="Descargar movimientos" title="Descargar" className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-white/10">
+            <Download size={18} aria-hidden />
+            <span className="hidden sm:inline">Descargar</span>
+          </button>
+          <button type="button" onClick={() => { setEditing(null); setDuplicate(false); setFormMore(false); setDraft(emptyDraft(accounts[0] ? docId(accounts[0]) : '')); }} className="mr-1 rounded-full bg-slate-950 px-3.5 py-2 text-sm font-semibold text-white dark:bg-white dark:text-slate-950">Nuevo</button>
+          {!embedded && actions}
         </div>
       </div>
       {ready && <LimitOrders holdings={holdings} onBooked={() => { void load(); }} />}
