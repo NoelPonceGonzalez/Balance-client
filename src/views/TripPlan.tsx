@@ -6,6 +6,7 @@ import { useDirty } from '@/lib/sheet';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { api } from '@/lib/api';
+import { createIntent } from '@/lib/idempotency';
 import { formatEur } from '@/lib/format';
 import { cn, docId } from '@/lib/utils';
 import type { PlanRow, TripExpense, TripSplit } from '@/lib/types';
@@ -239,6 +240,9 @@ export function TripPlan({
   const selectedPerson = people.find((person) => person.id === personId) || null;
   const selectedPay = pays.find((row) => row.id === payId) || null;
 
+  // 3.G (RF7): una clave por gasto o aceptación; volver a tocar tras perder la respuesta no carga dos veces.
+  const [tripIntent] = useState(() => createIntent('trip'));
+
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
     setError('');
@@ -304,7 +308,10 @@ export function TripPlan({
       splitAmong: draft.all ? [] : draft.among,
     });
     if (draft.id) await api(`/api/plans/${docId(plan)}/gasto/${draft.id}`, { method: 'PATCH', body });
-    else await api(`/api/plans/${docId(plan)}/gasto`, { method: 'POST', body });
+    else {
+      await api(`/api/plans/${docId(plan)}/gasto`, { method: 'POST', body, idempotencyKey: tripIntent.keyFor(['gasto', docId(plan), body]) });
+      tripIntent.settle();
+    }
     setDraft(null);
     await onChanged();
   });
@@ -471,8 +478,8 @@ export function TripPlan({
               onClick={() => {
                 setBusy(true);
                 setError('');
-                api(`/api/plans/${plan._id}/gasto/${id}/aceptar`, { method: 'POST', body: JSON.stringify({ accountId: ticketBank[id] }) })
-                  .then(() => onChanged())
+                api(`/api/plans/${plan._id}/gasto/${id}/aceptar`, { method: 'POST', body: JSON.stringify({ accountId: ticketBank[id] }), idempotencyKey: tripIntent.keyFor(['aceptar', id, ticketBank[id]]) })
+                  .then(() => { tripIntent.settle(); return onChanged(); })
                   .catch((err: Error) => { setError(err.message); setBusy(false); });
               }}
               className="mt-3 w-full rounded-2xl border border-slate-200/90 bg-white py-3 text-[14px] font-bold text-slate-800 shadow-[0_8px_24px_rgba(15,23,42,0.06)] disabled:opacity-50"

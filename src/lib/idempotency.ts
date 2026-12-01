@@ -26,6 +26,11 @@ const IDEMPOTENT_WRITES: [string, RegExp][] = [
   ['POST', /^\/api\/wallets\/[a-f0-9]{24}\/entries$/i],
   ['POST', /^\/api\/wallets\/import$/],
   ['POST', /^\/api\/plans\/tique$/],
+  // 3.G (RF7): finanzas compartidas que mueven dinero o patrimonio.
+  ['POST', /^\/api\/extras$/],
+  ['POST', /^\/api\/plans\/[a-f0-9]{24}\/gasto$/i],
+  ['DELETE', /^\/api\/plans\/[a-f0-9]{24}\/gasto\/[a-f0-9]{24}$/i],
+  ['POST', /^\/api\/plans\/[a-f0-9]{24}\/gasto\/[a-f0-9]{24}\/aceptar$/i],
 ];
 
 export function idempotentWrite(method: string, path: string): boolean {
