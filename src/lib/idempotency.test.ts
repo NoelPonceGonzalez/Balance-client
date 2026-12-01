@@ -50,3 +50,27 @@ test('solo las escrituras que el servidor reconoce por su clave se marcan como i
   assert.equal(idempotentWrite('DELETE', `/api/holdings/${id}`), false);
   assert.equal(idempotentWrite('PATCH', `/api/wallets/${id}/entries/${id}`), false);
 });
+
+test('intención persistente: sobrevive a una recarga, se olvida al confirmar, por usuario y sin guardar datos', () => {
+  const data = new Map<string, string>();
+  const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, String(v)); }, removeItem: (k: string) => { data.delete(k); } };
+  const token = (userId: string) => `x.${Buffer.from(JSON.stringify({ userId })).toString('base64url')}.y`;
+  const previous = (globalThis as { localStorage?: unknown }).localStorage;
+  Object.assign(globalThis, { localStorage: storage });
+  try {
+    storage.setItem('pat_token', token('ana'));
+    const payload = ['new', { amount: 1234.56, description: 'Alquiler de diciembre' }];
+    const first = createIntent('movement').keyFor(payload);
+    const afterReload = createIntent('movement');
+    assert.equal(afterReload.keyFor(payload), first, 'la misma operación pendiente conserva la clave tras recargar');
+    const stored = [...data.entries()].filter(([k]) => k.startsWith('pat_intents:')).map(([, v]) => v).join('');
+    assert.ok(!stored.includes('1234') && !stored.includes('Alquiler'), 'no se guardan importes ni textos');
+    storage.setItem('pat_token', token('luis'));
+    assert.notEqual(createIntent('movement').keyFor(payload), first, 'otro usuario, otra clave');
+    storage.setItem('pat_token', token('ana'));
+    afterReload.settle();
+    assert.notEqual(createIntent('movement').keyFor(payload), first, 'tras confirmar, una operación igual es nueva');
+  } finally {
+    Object.assign(globalThis, { localStorage: previous });
+  }
+});

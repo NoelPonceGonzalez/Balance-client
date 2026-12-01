@@ -16,6 +16,7 @@ const IDEMPOTENT_WRITES: [string, RegExp][] = [
   ['POST', /^\/api\/limits$/],
   // Cancelar es idempotente en el servidor: cancelar una orden ya cancelada devuelve la orden.
   ['POST', /^\/api\/limits\/[a-f0-9]{24}\/cancel$/i],
+  ['POST', /^\/api\/limits\/[a-f0-9]{24}\/undo$/i],
   // 3.D (B027): cuentas, piezas y apuntes de cartera que mueven patrimonio.
   ['POST', /^\/api\/accounts$/],
   ['POST', /^\/api\/accounts\/split$/],
@@ -68,19 +69,90 @@ export interface Intent {
   settle(): void;
 }
 
-export function createIntent(): Intent {
+/** Huella corta del contenido (FNV-1a de 53 bits). Se guarda la huella, nunca los datos. */
+function fingerprint(text: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    h1 = Math.imul(h1 ^ code, 16777619);
+    h2 = Math.imul(h2 ^ code, 2246822519);
+  }
+  return (((h2 >>> 0) & 0x1fffff) * 0x100000000 + (h1 >>> 0)).toString(36);
+}
+
+const INTENT_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** Usuario de la sesión (del token), para no mezclar intenciones entre cuentas del mismo navegador. */
+function sessionUser(): string {
+  try {
+    const token = globalThis.localStorage?.getItem('pat_token') || '';
+    const payload = token.split('.')[1];
+    if (!payload) return '';
+    const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { userId?: string };
+    return typeof json.userId === 'string' ? json.userId : '';
+  } catch {
+    return '';
+  }
+}
+
+type Stored = Record<string, { key: string; at: number }>;
+
+function readStore(slot: string): Stored {
+  try {
+    const raw = globalThis.localStorage?.getItem(slot);
+    const data = raw ? (JSON.parse(raw) as Stored) : {};
+    const now = Date.now();
+    for (const [id, entry] of Object.entries(data)) if (!entry || now - entry.at > INTENT_TTL_MS) delete data[id];
+    return data;
+  } catch {
+    return {};
+  }
+}
+
+function writeStore(slot: string, data: Stored) {
+  try {
+    if (Object.keys(data).length) globalThis.localStorage?.setItem(slot, JSON.stringify(data));
+    else globalThis.localStorage?.removeItem(slot);
+  } catch {
+    /* sin almacenamiento: queda la memoria de esta pantalla */
+  }
+}
+
+/**
+ * Intención de una operación. Con `scope` (p. ej. 'movement'), la clave pendiente se conserva también si se recarga
+ * la app (24 h, por usuario, solo huella + clave): repetir la misma operación tras perder la respuesta recupera el
+ * resultado en vez de duplicarla. Al confirmar (`settle`) se olvida: la siguiente, aunque sea idéntica, es nueva.
+ */
+export function createIntent(scope = ''): Intent {
   const keys = new Map<string, string>();
+  const user = scope ? sessionUser() : '';
+  const slot = scope && user ? `pat_intents:${user}` : '';
   return {
     keyFor(payload: unknown) {
       const id = JSON.stringify(stable(payload));
       let key = keys.get(id);
-      if (!key) {
-        key = newIdempotencyKey();
-        keys.set(id, key);
+      if (key) return key;
+      const print = slot ? `${scope}:${fingerprint(id)}` : '';
+      if (slot) {
+        const stored = readStore(slot);
+        if (stored[print]) key = stored[print].key;
+      }
+      if (!key) key = newIdempotencyKey();
+      keys.set(id, key);
+      if (slot) {
+        const stored = readStore(slot);
+        stored[print] = { key, at: stored[print]?.at ?? Date.now() };
+        writeStore(slot, stored);
       }
       return key;
     },
     settle() {
+      if (slot) {
+        const stored = readStore(slot);
+        for (const id of keys.keys()) delete stored[`${scope}:${fingerprint(id)}`];
+        writeStore(slot, stored);
+      }
       keys.clear();
     },
   };

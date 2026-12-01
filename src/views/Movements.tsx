@@ -148,7 +148,7 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
   // F.3.B: notificaciones y Ajustes en el mismo sitio en todas las pantallas (sin barra superior global).
   const actions = useShellActions();
   // B018: una clave por guardado; se repite si se vuelve a guardar lo mismo sin confirmación del servidor.
-  const [intent] = useState(createIntent);
+  const [intent] = useState(() => createIntent('movement'));
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(() => remembered(firstKey) != null);

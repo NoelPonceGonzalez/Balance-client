@@ -21,7 +21,7 @@ interface LimitOrderRow {
   limitPrice: number;
   limitCurrency: Currency;
   holdingId: string;
-  status: 'open' | 'filling' | 'filled' | 'cancelled';
+  status: 'open' | 'filling' | 'filled' | 'cancelled' | 'reverted';
   quantity: number | null;
 }
 
@@ -69,7 +69,9 @@ export function LimitOrders({ holdings, onBooked }: { holdings: HoldingRow[]; on
   const [open, setOpen] = useState(false);
   const sending = useRef(false);
   // B018: una clave por orden; se repite si se vuelve a guardar la misma orden sin confirmación del servidor.
-  const [intent] = useState(createIntent);
+  const [intent] = useState(() => createIntent('limit'));
+  const [undoing, setUndoing] = useState<string | null>(null);
+  const [undoAsk, setUndoAsk] = useState<string | null>(null);
   const seenFills = useRef<Set<string> | null>(null);
   const pickAsset = useCallback((next: Asset) => { setAsset(next); setProblem(''); }, []);
 
@@ -155,6 +157,23 @@ export function LimitOrders({ holdings, onBooked }: { holdings: HoldingRow[]; on
     }
   };
 
+  // Deshacer una ejecución (etapa 03): la compra apuntada sale del libro y la orden no se reactiva.
+  const undo = async (id: string) => {
+    if (undoing) return;
+    setError('');
+    setUndoing(id);
+    try {
+      const data = await api<{ order: LimitOrderRow }>(`/api/limits/${id}/undo`, { method: 'POST' });
+      setOrders((rows) => rows.map((order) => (order._id === id ? { ...order, ...data.order } : order)));
+      setUndoAsk(null);
+      onBooked?.();
+    } catch (err) {
+      setError(saveErrorText(err));
+    } finally {
+      setUndoing(null);
+    }
+  };
+
   const visible = orders.filter((order) => order.status !== 'cancelled');
   const lines: SummaryLine[] = [];
   if (spend != null) lines.push({ label: 'Metes', value: formatEur(spend) });
@@ -184,13 +203,23 @@ export function LimitOrders({ holdings, onBooked }: { holdings: HoldingRow[]; on
                 <span className="min-w-0 flex-1">
                   <span className="block text-[14px] font-semibold">{NAMES[order.asset]} · {formatEur(order.spendEur)}</span>
                   <span className="block text-[12px] font-medium text-slate-600 dark:text-slate-400">
-                    {order.status === 'filled' ? `Apuntada a ${priceText(order)}${order.quantity ? ` · ${formatNumber(order.quantity, 8)} ${SYMBOLS[order.asset]}` : ''}` : order.status === 'filling' ? 'Apuntándose en el saldo…' : `En espera · límite ${priceText(order)}`}
+                    {order.status === 'reverted' ? 'Deshecha · la compra se quitó del saldo' : order.status === 'filled' ? `Apuntada a ${priceText(order)}${order.quantity ? ` · ${formatNumber(order.quantity, 8)} ${SYMBOLS[order.asset]}` : ''}` : order.status === 'filling' ? 'Apuntándose en el saldo…' : `En espera · límite ${priceText(order)}`}
                   </span>
                 </span>
                 {order.status === 'open' && asking !== order._id && (
                   <button type="button" onClick={() => setAsking(order._id)} className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">Cancelar</button>
                 )}
+                {order.status === 'filled' && undoAsk !== order._id && (
+                  <button type="button" onClick={() => setUndoAsk(order._id)} className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">Deshacer</button>
+                )}
               </div>
+              {undoAsk === order._id && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 pl-11">
+                  <p className="text-[12px] font-medium text-slate-600 dark:text-slate-400">Se quita la compra apuntada y vuelven los euros. La orden no vuelve a esperar.</p>
+                  <button type="button" disabled={undoing != null} onClick={() => { void undo(order._id); }} className="rounded-full bg-slate-950 px-3 py-1 text-[12px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-950">{undoing === order._id ? 'Deshaciendo…' : 'Deshacer la compra'}</button>
+                  <button type="button" disabled={undoing != null} onClick={() => setUndoAsk(null)} className="px-2 py-1 text-[12px] font-semibold text-slate-600 dark:text-slate-300">Mantener</button>
+                </div>
+              )}
               {asking === order._id && (
                 <div className="mt-2 flex flex-wrap items-center gap-2 pl-11">
                   <p className="text-[12px] font-medium text-slate-600 dark:text-slate-400">Se deja de vigilar y no se anota nada.</p>

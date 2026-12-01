@@ -140,7 +140,7 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
   const dirty = snap !== startSnap.current && state !== 'saved' && !partial;
   const sending = useRef(false);
   // B018: una clave por guardado; se repite si se vuelve a guardar lo mismo sin confirmación del servidor.
-  const [intent] = useState(createIntent);
+  const [intent] = useState(() => createIntent('movement'));
   const closeRef = useRef<(() => void) | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const quantityRef = useRef<HTMLInputElement>(null);
