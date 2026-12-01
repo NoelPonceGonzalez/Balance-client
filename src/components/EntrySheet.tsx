@@ -18,7 +18,7 @@ import { createIntent } from '@/lib/idempotency';
 import { formatDay, formatNumber } from '@/lib/format';
 import { CATEGORIES } from '@/lib/labels';
 import { FormProblem, saveErrorText } from '@/lib/save-feedback';
-import { verbNeedsPiece, verbsFor, type VerbId } from '@/lib/verbs';
+import { adjustmentDirection, outTypeFor, verbNeedsPiece, verbsFor, type VerbId } from '@/lib/verbs';
 import { cn } from '@/lib/utils';
 
 export interface SheetAccount {
@@ -65,6 +65,9 @@ interface Props {
     quantity: string;
     otherQuantity: string;
     applyToBalances?: boolean;
+    /** Tipo y sentido guardados del movimiento que se edita (B020): una comisión sigue siendo comisión y un ajuste conserva su sentido. */
+    type?: string;
+    direction?: string;
   };
   onClose: () => void;
   onSaved: () => Promise<void> | void;
@@ -202,7 +205,6 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
       fee,
       applyToBalances: apply,
     };
-    let firstSaved = false;
     try {
       if (!(value > 0) && active !== 'add' && active !== 'remove') throw new FormProblem('Escribe el importe.', 'amount');
       if (active === 'pass' && !extra.counterAccountId) throw new FormProblem('Elige el otro sitio.', 'counter');
@@ -211,7 +213,7 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
       if ((active === 'buy' || active === 'sell' || active === 'swap') && !(Number(extra.quantity) > 0)) throw new FormProblem('Escribe la cantidad.', 'quantity');
       if (active === 'swap' && (!extra.otherHoldingId || !(Number(extra.otherQuantity) > 0))) throw new FormProblem('Elige la otra pieza y su cantidad.', 'other');
       if (active === 'in') await post({ ...base, type: 'income', amount: value }, confirmDuplicate);
-      else if (active === 'out') await post({ ...base, type: 'expense', amount: value }, confirmDuplicate);
+      else if (active === 'out') await post({ ...base, type: outTypeFor(Boolean(editing), initial?.type), amount: value }, confirmDuplicate);
       else if (active === 'pass' && extra.holdingId) {
         const piece = pieces.find((item) => item.id === extra.holdingId);
         const dest = pieces.find((item) => item.accountId === extra.counterAccountId && item.name.trim().toLowerCase() === (piece?.name || '').trim().toLowerCase());
@@ -241,21 +243,23 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
         const target = value;
         const delta = editing ? target : target - site.balance;
         if (Math.abs(delta) < 0.005) throw new FormProblem('El saldo ya es ese.', 'amount');
-        await post({ ...base, type: 'adjustment', amount: Math.abs(delta), direction: delta > 0 ? 'in' : 'out', description: extra.description || 'Este es el saldo' }, confirmDuplicate);
+        // Al editar, el importe es el del ajuste y el sentido es el que tenía (antes salía siempre «entra»).
+        const direction = adjustmentDirection(Boolean(editing), initial?.direction, delta);
+        await post({ ...base, type: 'adjustment', amount: Math.abs(delta), direction, description: extra.description || 'Este es el saldo' }, confirmDuplicate);
       } else if (active === 'swap') {
-        await post({ ...base, type: 'sell', amount: value, holdingId: extra.holdingId, quantity, description: extra.description || 'Cambio' }, confirmDuplicate);
-        firstSaved = true;
-        await post({ ...base, type: 'buy', amount: value, holdingId: extra.otherHoldingId, quantity: Number(extra.otherQuantity), description: extra.description || 'Cambio' }, true);
+        // B020: venta y compra en una sola operación del servidor; o se guardan las dos o ninguna.
+        const sell = { ...base, type: 'sell', amount: value, holdingId: extra.holdingId, quantity, description: extra.description || 'Cambio' };
+        const buy = { ...base, type: 'buy', amount: value, holdingId: extra.otherHoldingId, quantity: Number(extra.otherQuantity), description: extra.description || 'Cambio' };
+        await api('/api/movements/swap', {
+          method: 'POST',
+          body: JSON.stringify({ sell: { ...sell, confirmDuplicate }, buy: { ...buy, confirmDuplicate: true } }),
+          idempotencyKey: intent.keyFor(['swap', sell, buy]),
+        });
       }
       finished();
     } catch (err) {
       setState('idle');
-      if (firstSaved) {
-        // Cambio a medias: la venta ya está guardada. Repetir el cambio entero la duplicaría.
-        const other = pieces.find((item) => item.id === extra.otherHoldingId)?.name || 'la otra pieza';
-        setPartial(`La venta se ha guardado, pero la compra de ${other} no: ${saveErrorText(err)} Apúntala aparte con «Comprar»; no repitas el cambio entero.`);
-        void Promise.resolve().then(onSaved).catch(() => {});
-      } else if (err instanceof ApiError && err.code === 'duplicate') setDuplicate(err.message || 'Ya hay un movimiento igual.');
+      if (err instanceof ApiError && err.code === 'duplicate') setDuplicate(err.message || 'Ya hay un movimiento igual.');
       else if (err instanceof FormProblem) {
         setProblem({ text: err.message, spot: err.field as Spot | undefined });
         if (err.field === 'amount') amountRef.current?.focus({ preventScroll: false });

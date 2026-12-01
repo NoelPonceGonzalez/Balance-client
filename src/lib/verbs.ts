@@ -62,3 +62,14 @@ export function verbFromType(type: string, direction?: string | null, holdingId?
   if (type === 'adjustment') return 'balance';
   return 'out';
 }
+
+/** B020: al editar una comisión con «Salió» sigue guardándose como comisión (antes pasaba a gasto). */
+export function outTypeFor(editing: boolean, storedType?: string): 'fee' | 'expense' {
+  return editing && storedType === 'fee' ? 'fee' : 'expense';
+}
+
+/** B020: al editar un ajuste de saldo se conserva su sentido guardado (antes salía siempre «entra»). */
+export function adjustmentDirection(editing: boolean, stored: string | undefined, delta: number): 'in' | 'out' {
+  if (editing && (stored === 'in' || stored === 'out')) return stored;
+  return delta > 0 ? 'in' : 'out';
+}

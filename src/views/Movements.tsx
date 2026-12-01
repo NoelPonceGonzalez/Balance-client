@@ -475,7 +475,8 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
       )}
       {draft && (
         <EntrySheet
-          accounts={accounts.filter((account) => !account.archived).map((account) => ({ id: docId(account), name: account.name, kind: account.kind, tracking: account.tracking, currency: account.currency, balance: account.balance, pricedOn: account.balanceUpdatedAt || account.updatedAt || null, platform: account.platform || account.name }))}
+          // B020: la cuenta archivada del propio movimiento sigue en la lista al editarlo; si no, la hoja caía en la primera.
+          accounts={accounts.filter((account) => !account.archived || (editing != null && (docId(account) === draft.accountId || docId(account) === draft.counterAccountId))).map((account) => ({ id: docId(account), name: account.name, kind: account.kind, tracking: account.tracking, currency: account.currency, balance: account.balance, pricedOn: account.balanceUpdatedAt || account.updatedAt || null, platform: account.platform || account.name }))}
           pieces={holdings.map((item) => ({ id: docId(item), accountId: String(item.accountId), name: item.name, symbol: item.symbol || null, image: item.quoteImage || null, assetClass: item.assetClass, held: item.quantity, heldLabel: `${formatNumber(item.quantity, 8)}${item.symbol ? ` ${item.symbol}` : ''}` }))}
           accountId={draft.accountId}
           verb={verbFromType(draft.type, draft.direction, draft.holdingId)}
@@ -493,6 +494,9 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
             quantity: draft.quantity,
             otherQuantity: '',
             applyToBalances: draft.applyToBalances,
+            type: draft.type,
+            // Solo el sentido guardado de verdad: un ajuste antiguo sin él se trata como antes.
+            direction: editing ? rows.find((row) => docId(row) === editing)?.direction || undefined : undefined,
           }}
           onClose={() => { setDraft(null); setEditing(null); }}
           onSaved={load}

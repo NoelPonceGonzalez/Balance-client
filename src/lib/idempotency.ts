@@ -10,6 +10,7 @@
 /** Escrituras que el servidor reconoce por su clave: solo estas se reintentan solas. */
 const IDEMPOTENT_WRITES: [string, RegExp][] = [
   ['POST', /^\/api\/movements$/],
+  ['POST', /^\/api\/movements\/swap$/],
   ['PATCH', /^\/api\/movements\/[a-f0-9]{24}$/i],
   ['DELETE', /^\/api\/movements\/[a-f0-9]{24}$/i],
   ['POST', /^\/api\/limits$/],
