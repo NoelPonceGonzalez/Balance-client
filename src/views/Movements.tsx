@@ -523,6 +523,7 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
             type: draft.type,
             // Solo el sentido guardado de verdad: un ajuste antiguo sin él se trata como antes.
             direction: editing ? rows.find((row) => docId(row) === editing)?.direction || undefined : undefined,
+            withholding: (() => { const held = editing ? rows.find((row) => docId(row) === editing)?.withholding : null; return held == null ? '' : String(held); })(),
           }}
           onClose={() => { setDraft(null); setEditing(null); }}
           onSaved={load}

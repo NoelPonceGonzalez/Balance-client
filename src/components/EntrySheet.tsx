@@ -68,6 +68,8 @@ interface Props {
     /** Tipo y sentido guardados del movimiento que se edita (B020): una comisión sigue siendo comisión y un ajuste conserva su sentido. */
     type?: string;
     direction?: string;
+    /** 5.B.6: retención guardada de un dividendo (texto canónico o vacío). */
+    withholding?: string;
   };
   onClose: () => void;
   onSaved: () => Promise<void> | void;
@@ -88,7 +90,7 @@ interface Props {
 const today = () => new Date().toISOString().slice(0, 10);
 
 function emptyExtra() {
-  return { description: '', category: '', fee: '', date: today(), counterAccountId: '', holdingId: '', otherHoldingId: '', quantity: '', otherQuantity: '' };
+  return { description: '', category: '', fee: '', date: today(), counterAccountId: '', holdingId: '', otherHoldingId: '', quantity: '', otherQuantity: '', withholding: '' };
 }
 
 /** Cómo se llama lo que se apunta (título de la hoja y confirmaciones). */
@@ -232,7 +234,11 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
       } else if (active === 'pass') await post({ ...base, type: 'transfer', amount: value, counterAccountId: extra.counterAccountId }, confirmDuplicate);
       else if (active === 'deposit') await post({ ...base, type: 'deposit', amount: value }, confirmDuplicate);
       else if (active === 'withdraw') await post({ ...base, type: 'withdrawal', amount: value }, confirmDuplicate);
-      else if (active === 'dividend') await post({ ...base, type: 'reward', amount: value, category: extra.category || 'Dividendo' }, confirmDuplicate);
+      else if (active === 'dividend') {
+        // 5.B.6: la retención es informativa (el importe es lo cobrado). Vacía al editar = se quita.
+        const withholding = extra.withholding === '' ? (editing ? null : undefined) : Number(extra.withholding);
+        await post({ ...base, type: 'reward', amount: value, category: extra.category || 'Dividendo', ...(withholding !== undefined ? { withholding } : {}) }, confirmDuplicate);
+      }
       else if (active === 'buy') await post({ ...base, type: 'buy', amount: value, holdingId: extra.holdingId, quantity }, confirmDuplicate);
       else if (active === 'sell') await post({ ...base, type: 'sell', amount: value, holdingId: extra.holdingId, quantity }, confirmDuplicate);
       else if (active === 'add' || active === 'remove') {
@@ -501,6 +507,15 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
                   {!showConcept && <RowText id={`${ids}-description`} label="Descripción" placeholder="Opcional" value={extra.description} onChange={(next) => setExtraField('description', next)} />}
                   {!showConcept && <RowText id={`${ids}-category2`} label="Categoría" placeholder={active === 'dividend' ? 'Dividendo' : 'Opcional'} list={`${ids}-categories`} value={extra.category} onChange={(next) => setExtraField('category', next)} />}
                   {!showFeeInline && feeRow()}
+                  {active === 'dividend' && (
+                    <div className="flex min-h-[52px] items-center gap-3 px-4 py-2">
+                      <label htmlFor={`${ids}-withholding`} className="shrink-0 text-[15px] font-medium text-slate-600 dark:text-slate-300">
+                        Retención
+                        <span className="block text-[12px] font-medium text-slate-500 dark:text-slate-400">El importe es lo cobrado</span>
+                      </label>
+                      <AmountField id={`${ids}-withholding`} size="row" label="Retención" placeholder="0" decimals={2} unit={eur ? '€' : currency} value={extra.withholding} disabled={busy} onChange={(raw) => setExtraField('withholding', raw)} className="flex-1" />
+                    </div>
+                  )}
                 </FormGroup>
               )}
               {suggest && <datalist id={`${ids}-categories`}>{CATEGORIES.map((item) => <option key={item} value={item} />)}</datalist>}

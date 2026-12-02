@@ -305,6 +305,8 @@ export interface MovementRow {
   source: string;
   /** 5.H.2: periodo informativo de un ingreso o gasto agrupado (la fecha contable es `date`). */
   period?: { kind: 'week' | 'month' | 'custom'; from: string; to: string } | null;
+  /** 5.B.6: retención informativa de un dividendo. */
+  withholding?: number | null;
 }
 
 export interface PlanEvent {
