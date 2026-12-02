@@ -394,6 +394,9 @@ export interface TripExpense {
   receipt?: string;
   charge?: 'none' | 'pending' | 'done';
   chargeAccountId?: string | null;
+  /** 5.G: reparto por importes o porcentajes (partes exactas). Sin él, a partes iguales. */
+  splitMode?: 'equal' | 'amounts' | 'percent';
+  shares?: { userId: string; amount: number; percent?: number }[];
 }
 
 export interface TripSettlement {

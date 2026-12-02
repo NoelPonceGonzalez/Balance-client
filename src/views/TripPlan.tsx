@@ -12,6 +12,8 @@ import { formatEur } from '@/lib/format';
 import { cn, docId } from '@/lib/utils';
 import type { PlanRow, TripExpense, TripSplit } from '@/lib/types';
 import { tripStatus, type TripDebt, type TripTone } from '@/lib/trip-status';
+import { checkSplit, partsFrom, type SplitMode } from '@/lib/together-view';
+import { TogetherSheet } from '@/components/TogetherSheet';
 
 type PayStatus = 'preview' | 'pending' | 'awaiting_confirmation' | 'confirmed' | 'disputed';
 
@@ -35,6 +37,9 @@ interface ExpenseDraft {
   all: boolean;
   among: string[];
   counts: boolean;
+  /** 5.G: a partes iguales (entre todos o los elegidos), por importes o por porcentajes. */
+  mode: SplitMode;
+  parts: Record<string, string>;
 }
 
 function toneClass(tone: TripTone): string {
@@ -182,6 +187,8 @@ export function TripPlan({
   const [payId, setPayId] = useState<string | null>(null);
   const [ask, setAsk] = useState<'pay' | 'got' | 'miss' | null>(null);
   const [draft, setDraft] = useState<ExpenseDraft | null>(null);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [partial, setPartial] = useState('');
   const draftDirty = useDirty(draft);
   const [pot, setPot] = useState('');
   const [potOn, setPotOn] = useState(false);
@@ -305,7 +312,9 @@ export function TripPlan({
     const value = Number(draft.amount);
     if (!draft.name.trim()) throw new Error('Ponle un nombre al gasto.');
     if (!(value > 0)) throw new Error('El importe tiene que ser mayor que cero.');
-    if (!draft.all && draft.among.length === 0) throw new Error('Elige al menos a una persona.');
+    if (draft.mode === 'equal' && !draft.all && draft.among.length === 0) throw new Error('Elige al menos a una persona.');
+    const check = checkSplit(draft.mode, value, draft.parts);
+    if (!check.ok) throw new Error(check.text);
     const body = JSON.stringify({
       name: draft.name.trim(),
       amount: value,
@@ -313,6 +322,7 @@ export function TripPlan({
       category: '',
       counts: draft.counts,
       splitAmong: draft.all ? [] : draft.among,
+      split: draft.mode === 'equal' ? { mode: 'equal' } : { mode: draft.mode, values: check.values },
     });
     if (draft.id) {
       await api(`/api/plans/${docId(plan)}/gasto/${draft.id}`, { method: 'PATCH', body, idempotencyKey: tripIntent.keyFor(['editar', docId(plan), draft.id, body]) });
@@ -348,9 +358,12 @@ export function TripPlan({
     await onChanged();
   });
 
-  const actPay = (path: 'pagado' | 'recibido' | 'no-recibido') => run(async () => {
+  const actPay = (path: 'pagado' | 'recibido' | 'no-recibido', amount?: number) => run(async () => {
     if (!selectedPay) return;
-    await api(`/api/plans/${docId(plan)}/liquidacion/${selectedPay.id}/${path}`, { method: 'POST', body: '{}' });
+    // 5.G: pago parcial: lo pagado se separa en su propia liquidación; el resto sigue pendiente.
+    if (amount != null && amount > selectedPay.amount) throw new Error('No puedes pagar más de lo que debes en este pago.');
+    await api(`/api/plans/${docId(plan)}/liquidacion/${selectedPay.id}/${path}`, { method: 'POST', body: amount != null && amount < selectedPay.amount ? JSON.stringify({ amount }) : '{}' });
+    setPartial('');
     setAsk(null);
     await onChanged();
   });
@@ -365,6 +378,8 @@ export function TripPlan({
       all: among.length === 0,
       among: among.length > 0 ? among : people.map((person) => person.id),
       counts: expense ? expense.counts !== false : true,
+      mode: expense?.splitMode && expense.shares?.length ? expense.splitMode : 'equal',
+      parts: partsFrom(expense?.splitMode || 'equal', expense?.shares),
     });
   };
 
@@ -388,6 +403,7 @@ export function TripPlan({
   };
 
   const amongText = (expense: TripExpense) => {
+    if (expense.splitMode === 'amounts' || expense.splitMode === 'percent') return expense.splitMode === 'amounts' ? 'Por importes' : 'Por porcentajes';
     const ids = (expense.splitAmong || []).map(String);
     if (ids.length === 0) return 'Entre todos';
     const names = ids.map((id) => (id === userId ? 'ti' : nameOf(id))).filter(Boolean);
@@ -420,6 +436,7 @@ export function TripPlan({
                 Enlace
               </button>
             )}
+            <button type="button" onClick={() => setGroupOpen(true)} className="text-slate-500">Grupo</button>
             {owner && phase === 'active' && (
               <button type="button" onClick={() => setFinishAsk(true)} className="text-slate-500">Finalizar</button>
             )}
@@ -619,11 +636,27 @@ export function TripPlan({
             </div>
             <div>
               <p className="text-[13px] font-medium text-slate-600 dark:text-slate-300">Entre quién se divide</p>
-              <div className="mt-2 flex gap-2">
-                <button type="button" onClick={() => setDraft({ ...draft, all: true, among: people.map((person) => person.id) })} className={cn('rounded-full border px-3 py-2 text-[13px] font-bold', draft.all ? chipOn : 'border-slate-200 text-slate-600')}>Entre todos</button>
-                <button type="button" onClick={() => setDraft({ ...draft, all: false })} className={cn('rounded-full border px-3 py-2 text-[13px] font-bold', !draft.all ? chipOn : 'border-slate-200 text-slate-600')}>Elegir</button>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" onClick={() => setDraft({ ...draft, mode: 'equal', all: true, among: people.map((person) => person.id) })} className={cn('rounded-full border px-3 py-2 text-[13px] font-bold', draft.mode === 'equal' && draft.all ? chipOn : 'border-slate-200 text-slate-600')}>Entre todos</button>
+                <button type="button" onClick={() => setDraft({ ...draft, mode: 'equal', all: false })} className={cn('rounded-full border px-3 py-2 text-[13px] font-bold', draft.mode === 'equal' && !draft.all ? chipOn : 'border-slate-200 text-slate-600')}>Elegir</button>
+                <button type="button" onClick={() => setDraft({ ...draft, mode: 'amounts' })} className={cn('rounded-full border px-3 py-2 text-[13px] font-bold', draft.mode === 'amounts' ? chipOn : 'border-slate-200 text-slate-600')}>Importes</button>
+                <button type="button" onClick={() => setDraft({ ...draft, mode: 'percent' })} className={cn('rounded-full border px-3 py-2 text-[13px] font-bold', draft.mode === 'percent' ? chipOn : 'border-slate-200 text-slate-600')}>Porcentajes</button>
               </div>
-              {!draft.all && (
+              {draft.mode !== 'equal' && (
+                <div className="mt-2 grid gap-2">
+                  {people.map((person) => (
+                    <label key={person.id} className="flex items-center justify-between gap-3 text-[14px] font-semibold">
+                      <span className="inline-flex items-center gap-2"><Mark name={person.name} color={person.color} light />{person.id === userId ? 'Tú' : person.name}</span>
+                      <input inputMode="decimal" value={draft.parts[person.id] || ''} onChange={(event) => setDraft({ ...draft, parts: { ...draft.parts, [person.id]: event.target.value } })} placeholder={draft.mode === 'percent' ? '0 %' : '0,00 €'} aria-label={`Parte de ${person.name}`} className="w-24 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-right tabular-nums dark:border-white/10 dark:bg-slate-900" />
+                    </label>
+                  ))}
+                  {(() => {
+                    const check = checkSplit(draft.mode, Number(draft.amount) || 0, draft.parts);
+                    return <p className={cn('text-[12px] font-medium', check.ok ? 'text-slate-500' : 'text-amber-600')}>{check.text} El céntimo que no cuadre lo reparte Balance siempre igual.</p>;
+                  })()}
+                </div>
+              )}
+              {draft.mode === 'equal' && !draft.all && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {people.map((person) => {
                     const on = draft.among.includes(person.id);
@@ -705,6 +738,7 @@ export function TripPlan({
         </Modal>
       )}
 
+      {groupOpen && <TogetherSheet planId={docId(plan)} onClose={() => { setGroupOpen(false); void onChanged(); }} />}
       {selectedPay && (
         <Modal title="Liquidación" onClose={() => { setPayId(null); setAsk(null); }} busy={busy}>
           {ask === 'pay' ? (
@@ -713,6 +747,10 @@ export function TripPlan({
               <p className="text-3xl font-semibold tabular-nums">{formatEur(selectedPay.amount)}</p>
               <p className="text-sm font-medium text-slate-500">Debes pagar a {selectedPay.to}.</p>
               <button type="button" disabled={busy} onClick={() => void actPay('pagado')} className="rounded-2xl border border-slate-200/90 bg-white py-3.5 text-[15px] font-bold text-slate-800 shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:border-white/10 dark:bg-slate-900 dark:text-white">He realizado el pago</button>
+              <div className="flex items-center gap-2">
+                <input inputMode="decimal" value={partial} onChange={(event) => setPartial(event.target.value)} placeholder="Solo una parte, €" aria-label="Importe pagado en parte" className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-[15px] tabular-nums dark:border-white/10 dark:bg-slate-900" />
+                <button type="button" disabled={busy || !(Number(partial.replace(',', '.')) > 0)} onClick={() => void actPay('pagado', Number(partial.replace(',', '.')))} className="shrink-0 rounded-2xl border border-slate-200 px-4 py-3 text-[14px] font-bold text-slate-700 disabled:opacity-45">He pagado esto</button>
+              </div>
               <button type="button" onClick={() => setAsk(null)} className="rounded-2xl border border-slate-200 py-3.5 text-[15px] font-bold text-slate-600">Todavía no he pagado</button>
             </div>
           ) : ask === 'got' || ask === 'miss' ? (
