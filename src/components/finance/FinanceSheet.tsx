@@ -36,6 +36,8 @@ interface Overview {
   budgets: BudgetRow[];
   grouped: { id: string; category: string; description: string; eur: number | null; date: string; period: { kind: string; from: string; to: string } | null }[];
   coverage: { complete: boolean; missing: string[] };
+  /** MACROFASE 03 (2.1): clasificados solo por su categoría; se confirman o corrigen aquí. */
+  review?: { id: string; date: string; type: string; category: string; description: string; eur: number | null; kind: string }[];
 }
 interface FixedRow {
   planId: string; planName: string; id: string; kind: 'recurring' | 'interval'; name: string; amount: number; direction: 'in' | 'out'; rhythm: string; category: string;
@@ -135,6 +137,7 @@ export function FinanceSheet({ hidden, onClose }: { hidden: boolean; onClose: ()
                 </div>
                 <button type="button" onClick={() => { void openQuick(); }} className="h-10 w-full rounded-full text-[14px] font-semibold ring-1 ring-inset ring-slate-200 dark:ring-white/15">Entrada rápida</button>
                 <CoverageNote coverage={overview.coverage} />
+                {overview.review && overview.review.length > 0 && <ReviewList rows={overview.review} hidden={hidden} onChanged={loadMonth} />}
 
                 {overview.budgets.length > 0 && (
                   <Section title="Presupuestos">
@@ -254,6 +257,53 @@ export function FinanceSheet({ hidden, onClose }: { hidden: boolean; onClose: ()
         />
       )}
     </Modal>
+  );
+}
+
+const KIND_TEXT: Record<string, string> = { debt_principal: 'principal de deuda', refund: 'devolución' };
+
+/** Movimientos que solo la categoría clasifica (convención antigua): confirmar o dejar como ordinario. Sin tocar importes. */
+function ReviewList({ rows, hidden, onChanged }: { rows: NonNullable<Overview['review']>; hidden: boolean; onChanged: () => Promise<void> }) {
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [intent] = useState(() => createIntent('finance'));
+  const decide = async (id: string, flowKind: string) => {
+    if (busy) return;
+    setBusy(id);
+    setError('');
+    const body = { flowKind };
+    try {
+      await api(`/api/movements/${id}/flow`, { method: 'PATCH', body: JSON.stringify(body), idempotencyKey: intent.keyFor([id, body]) });
+      intent.settle();
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : saveErrorText(err));
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <Section title="Para revisar" aside={`${rows.length}`}>
+      <p className="px-1 text-[13px] text-slate-500 dark:text-slate-400">Estos movimientos se clasifican solo por el nombre de su categoría. Confírmalo para que deje de depender del nombre.</p>
+      <ul className="divide-y divide-slate-100 dark:divide-white/[0.08]">
+        {rows.map((row) => (
+          <li key={row.id} className="space-y-2 py-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-semibold">{row.description || row.category}</span>
+                <span className="block text-[13px] text-slate-500 dark:text-slate-400">{formatDay(row.date)} · {row.category} · se trata como {KIND_TEXT[row.kind] || row.kind}</span>
+              </span>
+              <span className="shrink-0 text-[15px] font-semibold tabular-nums">{money(row.eur, hidden)}</span>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" disabled={Boolean(busy)} onClick={() => { void decide(row.id, row.kind); }} className="h-9 flex-1 rounded-full bg-slate-950 text-[13px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-950">Sí, es {KIND_TEXT[row.kind] || row.kind}</button>
+              <button type="button" disabled={Boolean(busy)} onClick={() => { void decide(row.id, row.type === 'income' ? 'income' : 'expense'); }} className="h-9 flex-1 rounded-full text-[13px] font-semibold ring-1 ring-inset ring-slate-200 disabled:opacity-50 dark:ring-white/15">{row.type === 'income' ? 'Es un ingreso normal' : 'Es un gasto normal'}</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {error && <Notice tone="error">{error}</Notice>}
+    </Section>
   );
 }
 

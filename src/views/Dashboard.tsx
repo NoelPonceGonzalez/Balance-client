@@ -31,9 +31,7 @@ import { SkinSearch, wearName, type SkinPhase } from '@/components/SkinSearch';
 import { OriginPicker } from '@/components/OriginMark';
 import { glide, jelly, quickOut, softSpring, SPRING_EASE } from '@/lib/motion';
 import { ChartToggle, RangeBar, ScopeTabs, createScrub, useResumenSurface, useScrub, useShellScroll, type ScrubStore } from '@/components/ResumenParts';
-import { WealthSheet } from '@/components/finance/WealthSheet';
-import { InvestmentsSheet } from '@/components/finance/InvestmentsSheet';
-import { FinanceSheet } from '@/components/finance/FinanceSheet';
+import { FinanceHub } from '@/components/finance/FinanceHub';
 const HIDE_KEY = 'pat_hide_money';
 const SORT_KEY = 'pat_dash_sort';
 
@@ -1150,8 +1148,8 @@ export function Dashboard({ heroMs, home, books }: { heroMs: number; home: numbe
   const [pieceError, setPieceError] = useState('');
   const [pieceDelete, setPieceDelete] = useState(false);
   const [countExtras, setCountExtras] = useState(() => localStorage.getItem('pat_count_extras') === '1');
-  // MACROFASE 02: hojas de patrimonio neto, inversiones y finanzas del mes (acceso secundario desde las píldoras).
-  const [sheet, setSheet] = useState<'wealth' | 'investments' | 'finance' | null>(null);
+  // MACROFASE 03 (2.3): un solo acceso secundario «Finanzas» que abre los apartados (patrimonio, inversiones, mes…).
+  const [hub, setHub] = useState(false);
   const [extraDraft, setExtraDraft] = useState<ExtraDraft | null>(null);
   const [extraError, setExtraError] = useState('');
   const [keepAsk, setKeepAsk] = useState<{ name: string; amount: number } | null>(null);
@@ -1909,18 +1907,8 @@ export function Dashboard({ heroMs, home, books }: { heroMs: number; home: numbe
           </button>
         )}
         {data && (
-          <button type="button" onClick={() => setSheet('wealth')} className={CHIP}>
-            Patrimonio neto
-          </button>
-        )}
-        {data && (
-          <button type="button" onClick={() => setSheet('investments')} className={CHIP}>
-            Inversiones
-          </button>
-        )}
-        {data && (
-          <button type="button" onClick={() => setSheet('finance')} className={CHIP}>
-            Este mes
+          <button type="button" onClick={() => setHub(true)} className={CHIP}>
+            Finanzas
           </button>
         )}
       </div>
@@ -1931,9 +1919,7 @@ export function Dashboard({ heroMs, home, books }: { heroMs: number; home: numbe
     <div ref={topRef}>
       {inAccount ? accountPin : resumenTop}
       {followModal}
-      {sheet === 'wealth' && <WealthSheet hidden={hidden} countExtras={countExtras} onClose={() => setSheet(null)} />}
-      {sheet === 'investments' && <InvestmentsSheet hidden={hidden} onClose={() => setSheet(null)} />}
-      {sheet === 'finance' && <FinanceSheet hidden={hidden} onClose={() => setSheet(null)} />}
+      {hub && <FinanceHub hidden={hidden} countExtras={countExtras} onClose={() => setHub(false)} />}
     </div>
   );
 

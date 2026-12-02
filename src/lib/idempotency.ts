@@ -13,6 +13,8 @@ const IDEMPOTENT_WRITES: [string, RegExp][] = [
   ['POST', /^\/api\/movements\/swap$/],
   ['PATCH', /^\/api\/movements\/[a-f0-9]{24}$/i],
   ['DELETE', /^\/api\/movements\/[a-f0-9]{24}$/i],
+  // MACROFASE 03 (2.1): corregir solo el significado financiero.
+  ['PATCH', /^\/api\/movements\/[a-f0-9]{24}\/flow$/i],
   ['POST', /^\/api\/limits$/],
   // Cancelar es idempotente en el servidor: cancelar una orden ya cancelada devuelve la orden.
   ['POST', /^\/api\/limits\/[a-f0-9]{24}\/cancel$/i],

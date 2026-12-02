@@ -95,6 +95,8 @@ export function QuickEntrySheet({ accounts, recent, onClose, onSaved, origin }: 
     [accounts],
   );
   const [mode, setMode] = useState<Mode>('expense');
+  // MACROFASE 03 (2.1): significado financiero explícito (la categoría ya no lo decide).
+  const [meaning, setMeaning] = useState<'' | 'debt_principal' | 'debt_interest' | 'refund'>('');
   const [accountId, setAccountId] = useState(flowAccounts[0]?.id || '');
   const [balanceId, setBalanceId] = useState(balanceAccounts[0]?.id || '');
   const [amount, setAmount] = useState('');
@@ -237,6 +239,7 @@ export function QuickEntrySheet({ accounts, recent, onClose, onSaved, origin }: 
     }
     const body: Record<string, unknown> = {
       type: mode,
+      ...(meaning ? { flowKind: meaning } : {}),
       date,
       amount: value,
       currency: 'EUR',
@@ -324,7 +327,7 @@ export function QuickEntrySheet({ accounts, recent, onClose, onSaved, origin }: 
 
   const content = (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <VerbChips id={`quick-${ids}`} label="Qué apuntas" value={mode} disabled={busy} options={MODES} onChange={(next) => { reset(); setMode(next); setPicked(''); }} />
+      <VerbChips id={`quick-${ids}`} label="Qué apuntas" value={mode} disabled={busy} options={MODES} onChange={(next) => { reset(); setMode(next); setPicked(''); setMeaning(''); }} />
 
       {noAccounts ? (
         <Notice tone="info">
@@ -389,6 +392,18 @@ export function QuickEntrySheet({ accounts, recent, onClose, onSaved, origin }: 
                 <RowText id={`${ids}-note`} label="Nota" placeholder="Opcional" maxLength={500} value={description} onChange={(next) => { setDuplicate(''); setDescription(next); }} />
               </FormGroup>
 
+              <VerbChips
+                id={`meaning-${ids}`}
+                label="Qué es"
+                value={meaning || ('ordinary' as const)}
+                disabled={busy}
+                options={mode === 'income'
+                  ? [{ id: 'ordinary' as const, label: 'Ingreso normal' }, { id: 'refund' as const, label: 'Devolución' }]
+                  : [{ id: 'ordinary' as const, label: 'Gasto normal' }, { id: 'debt_principal' as const, label: 'Principal de deuda' }, { id: 'debt_interest' as const, label: 'Interés de deuda' }]}
+                onChange={(next) => setMeaning(next === 'ordinary' ? '' : next)}
+              />
+              {meaning === 'debt_principal' && <p className="-mt-2 px-1 text-[12px] text-slate-500 dark:text-slate-400">Baja la deuda: no cuenta como gasto del mes. Actualiza la deuda pendiente en Patrimonio neto.</p>}
+              {meaning === 'refund' && <p className="-mt-2 px-1 text-[12px] text-slate-500 dark:text-slate-400">Resta del gasto de la categoría que elijas; no cuenta como ingreso.</p>}
               <FormGroup
                 title="Periodo"
                 footer={grouped ? 'La fecha contable es la que cuenta en saldos, resúmenes, filtros e informes. El periodo solo dice qué resume este importe: no se reparte por días.' : undefined}
