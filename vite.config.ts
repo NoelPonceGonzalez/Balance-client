@@ -156,6 +156,8 @@ export default defineConfig(({ mode }) => {
       port: 5181,
       strictPort: true,
       proxy: pin ? undefined : {
+        // MACROFASE 04: el asistente responde por streaming; puede tardar más que una lectura normal.
+        '/api/ai/ask': { target, changeOrigin: true, agent, timeout: 120000, proxyTimeout: 120000 },
         '/api': { target, changeOrigin: true, agent, timeout: 12000, proxyTimeout: 12000 },
         '/health': { target, changeOrigin: true, agent, timeout: 12000, proxyTimeout: 12000 },
       },
