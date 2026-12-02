@@ -7,11 +7,6 @@
  *
  *  · óptica         → ventana redondeada desplazada w − W (cantos derechos); dentro, la capa óptica contradesplazada
  *                     con sus propios cantos izquierdos redondeados. La intersección es exactamente la cápsula [0, w].
- *                     Es el BISEL del cristal: el fondo llega casi nítido (y curvado donde hay refracción SVG).
- *  · núcleo         → la misma construcción, metida BEZEL px hacia dentro: la cápsula [BEZEL, w − BEZEL]. Lleva el
- *                     desenfoque y el tinte del interior. Entre el núcleo y el canto queda un anillo donde el fondo
- *                     pasa más limpio: el grosor del cristal sale del propio fondo, no de un trazo blanco. El tinte
- *                     mínimo de ese anillo lo pintan las piezas del canto (--glass-bezel), sin capa propia.
  *  · velo           → «doble ventana»: la misma ventana fija y otra redondeada desplazada w − W; el velo (::before del
  *                     material, degradados en %) se contradesplaza y va escalado en X por w / W: idéntico a pintarlo
  *                     con ancho w.
@@ -46,13 +41,6 @@ const SHADOW_BOTTOM = 56;
  */
 const FADE = 8;
 
-/**
- * Anchura del bisel (px) para un cristal de alto h: el anillo perimetral que queda fuera del núcleo.
- * En la referencia (Apple Music, iOS 26) la franja del canto mide ≈ 7–8 % del alto de la barra. Con 56 px son 4 px:
- * el núcleo (48 px) coincide con el alto del indicador de la pestaña activa.
- */
-export const bezelOf = (h: number) => Math.max(3, Math.round(h * 0.07));
-
 type Optics = { strength: number; blur: number; dispersion: number };
 
 const num = (style: CSSStyleDeclaration, name: string, fallback: number) => {
@@ -63,8 +51,8 @@ const num = (style: CSSStyleDeclaration, name: string, fallback: number) => {
 /** Mapas fijos: la cápsula entera de ancho W (base) y el círculo cuya mitad derecha sigue al canto derecho. */
 function capsuleMaps(W: number, h: number) {
   const r = Math.floor(h / 2);
-  // La curvatura se concentra en el perímetro (antes 42 % del alto: el fondo se movía hasta casi el centro y los
-  // textos de detrás se veían dobles). Con 30 % el centro queda limpio y la refracción se lee como el canto.
+  // Franja de la lente: 30 % del alto (antes 42 %: el fondo se movía hasta casi el centro y los textos de detrás se
+  // veían dobles). La curvatura queda junto al canto, como en la referencia.
   const bezel = Math.max(6, Math.round(h * 0.3));
   return { cap: displacementMap(h, h, r, bezel), full: displacementMap(W, h, r, bezel) };
 }
@@ -123,7 +111,6 @@ export const MorphGlass = memo(function MorphGlass({ span, height, pressed = fal
   const h = Math.round(height);
   const half = Math.floor(h / 2);
   const W = Math.max(h, Math.round(span));
-  const bezel = bezelOf(h);
   const id = `glass-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -132,8 +119,6 @@ export const MorphGlass = memo(function MorphGlass({ span, height, pressed = fal
   const opticsWinRef = useRef<HTMLDivElement>(null);
   const opticsCounterRef = useRef<HTMLDivElement>(null);
   const opticsRef = useRef<HTMLDivElement>(null);
-  const coreWinRef = useRef<HTMLDivElement>(null);
-  const coreCounterRef = useRef<HTMLDivElement>(null);
   const veloRef = useRef<HTMLDivElement>(null);
   const edgesRef = useRef<HTMLDivElement>(null);
   const lwinRef = useRef<HTMLDivElement>(null);
@@ -184,9 +169,6 @@ export const MorphGlass = memo(function MorphGlass({ span, height, pressed = fal
           },
           [`${key}.opticsWin`]: { el: opticsWinRef.current, deps, transform: (v) => `translateX(${px(wOf(v) - W)})` },
           [`${key}.opticsCounter`]: { el: opticsCounterRef.current, deps, transform: (v) => `translateX(${px(W - wOf(v))})` },
-          // Núcleo: misma pareja ventana / contradesplazamiento que la óptica (mismas curvas, mismo compositor).
-          [`${key}.coreWin`]: { el: coreWinRef.current, deps, transform: (v) => `translateX(${px(wOf(v) - W)})` },
-          [`${key}.coreCounter`]: { el: coreCounterRef.current, deps, transform: (v) => `translateX(${px(W - wOf(v))})` },
           [`${key}.inner`]: { el: innerRef.current, deps, transform: (v) => `translateX(${px(wOf(v) - W)})` },
           [`${key}.counter`]: { el: counterRef.current, deps, transform: (v) => `translateX(${px(W - wOf(v))})` },
           [`${key}.velo`]: { el: veloRef.current, deps, transform: (v) => `scaleX(${(wOf(v) / W).toFixed(5)})` },
@@ -225,7 +207,7 @@ export const MorphGlass = memo(function MorphGlass({ span, height, pressed = fal
   const edge = cn('liquid-glass absolute left-0 rounded-full', pressed && 'is-pressed');
 
   return (
-    <div ref={rootRef} aria-hidden data-glass className="pointer-events-none absolute left-0 top-0" style={{ width: W, height: h, transformOrigin: '0 0', ['--glass-bezel' as string]: `${bezel}px` }}>
+    <div ref={rootRef} aria-hidden data-glass className="pointer-events-none absolute left-0 top-0" style={{ width: W, height: h, transformOrigin: '0 0' }}>
       {maps && refract ? (
         <svg width="0" height="0" focusable="false" className="pointer-events-none absolute h-0 w-0 overflow-hidden">
           <filter id={id} x="0" y="0" width={W} height={h} filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
@@ -269,18 +251,6 @@ export const MorphGlass = memo(function MorphGlass({ span, height, pressed = fal
             data-refract={refract ? '' : undefined}
             className="liquid-glass absolute left-0 top-0"
             style={{ width: W, height: h, borderRadius: `${half}px 0 0 ${half}px`, ['--lens' as string]: refract ? `url(#${id})` : undefined }}
-          />
-        </div>
-      </div>
-      {/* Núcleo: el interior del cristal (desenfoque y tinte), metido `bezel` px. Va después de la óptica: su fondo es
-          lo que la óptica ya ha dejado pasar. Fuera de él, hasta el canto, queda el bisel. */}
-      <div ref={coreWinRef} data-glass-window className="absolute overflow-hidden rounded-full" style={{ left: bezel, top: bezel, width: W - 2 * bezel, height: h - 2 * bezel }}>
-        <div ref={coreCounterRef} data-glass-layer className="absolute left-0 top-0" style={{ width: W - 2 * bezel, height: h - 2 * bezel }}>
-          <div
-            data-part="core"
-            data-refract={refract ? '' : undefined}
-            className="liquid-glass absolute left-0 top-0"
-            style={{ width: W - 2 * bezel, height: h - 2 * bezel, borderRadius: `${half - bezel}px 0 0 ${half - bezel}px` }}
           />
         </div>
       </div>

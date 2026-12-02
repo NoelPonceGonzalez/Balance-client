@@ -553,7 +553,7 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
               >
                 <span className="dock-cam-face relative grid h-full w-full place-items-center rounded-full">
                   <span ref={camShadowRef} aria-hidden className="absolute inset-0 rounded-full shadow-[0_10px_24px_-10px_rgb(15_23_42/0.5)]" />
-                  <span className="absolute inset-0 rounded-full bg-slate-950 dark:bg-white" />
+                  <span className="dock-cam-fill absolute inset-0 rounded-full" />
                   <span ref={camIconRef} className="relative grid place-items-center text-white dark:text-slate-950">
                     <Camera size={18} strokeWidth={1.75} />
                   </span>

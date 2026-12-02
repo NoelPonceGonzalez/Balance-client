@@ -368,99 +368,77 @@ html.dark .quiet-bone {
 
 /* ==========================================================================
    Liquid Glass — material del dock flotante.
-   Una pieza de cristal, no una lámina esmerilada. De fuera adentro:
-     canto     filo especular fino y desigual (::after) + luz y sombra del bisel (sombras internas)
-     bisel     anillo perimetral: el fondo pasa casi nítido y más vivo; con refracción SVG (Chromium), curvado
-     núcleo    interior: poco desenfoque y un tinte muy ligero; deja pasar el color y las formas de detrás
-     reflejo   velo interior muy tenue (::before): luz que entra por arriba y se recoge abajo
-     sombra    de contacto + ambiental, ligeras
-   En el dock el bisel y el núcleo son capas distintas (components/dock/MorphGlass.tsx). Iconos y texto van en
-   otra capa por encima, siempre nítidos: ningún filtro los toca.
+   Ajustado contra la referencia (Apple Music en iOS 26, vídeo de Apple; medidas en
+   docs/snapshots/dock-candidato-optica-2026-12-02/README.md). En la referencia el cristal es:
+     interior  PLANO y uniforme de canto a canto: el fondo desenfocado + un velo gris claro (≈ 45 % de 206).
+               Sobre blanco queda en ≈ 230; sobre color lo aclara hacia un pastel. Sin degradados ni manchas.
+     canto     un hilo blanco de ≈ 1 px en todo el perímetro, algo más ancho en los extremos de la cápsula.
+     lente     el fondo se curva en una franja junto al canto (GlassLens / MorphGlass: filtro SVG, solo Chromium).
+     sombra    un halo suave y ancho, casi simétrico, más una línea de contacto.
+   Iconos y texto van en otra capa por encima, siempre nítidos: ningún filtro los toca.
    ========================================================================== */
 :root {
-  /* Tinte gris neutro (MACROFASE 03.5): sobre una página blanca el cristal se lee como un gris muy claro con el
-     canto luminoso, no como una pieza blanca. Refinamiento óptico (2026-12-02): el mismo gris sobre blanco se
-     consigue ahora oscureciendo un poco el fondo (brightness) y con mucho menos tinte, así sobre color el cristal
-     transmite el color en vez de aclararlo con un velo. */
-  --glass-tint: 172 176 186;            /* color base del cristal (RGB) */
-  --glass-opacity: 0.12;                /* tinte del núcleo con refracción */
-  --glass-blur: 4px;                    /* desenfoque de la lente en piezas de una sola capa (GlassButton) */
-  --glass-rim-blur: 1.4px;              /* lente del bisel del dock: solo suaviza el mapa de refracción */
-  --glass-saturation: 115%;             /* bisel con lente (Chromium): un punto más vivo… */
-  --glass-brightness: 1.04;             /* …y más luminoso: el canto recoge luz */
-  --glass-core-blur: 5px;               /* desenfoque del interior: las formas de detrás se siguen leyendo */
-  --glass-core-saturation: 160%;        /* el color de detrás pasa vivo, no lavado */
-  --glass-core-brightness: 0.95;        /* el espesor del cristal absorbe un poco de luz */
-  --glass-rim-opacity: 0.08;            /* tinte del bisel: sobre blanco se lee como un gris mínimo, no como un aro blanco */
-  --glass-border-opacity: 0.55;
+  --glass-tint: 206 206 208;            /* velo del interior (RGB). Referencia: gris ≈ 206 */
+  --glass-opacity: 0.45;                /* cantidad de velo. Referencia: ≈ 0,45–0,5. Menos = más transparente */
+  --glass-blur: 6px;                    /* desenfoque dentro de la lente (Chromium) */
+  --glass-saturation: 112%;
+  --glass-brightness: 1;
+  --glass-border-opacity: 0.8;
   --glass-highlight-opacity: 1;
-  --glass-refraction-strength: 20;      /* px que se curva el fondo en el canto */
-  --glass-dispersion: 0;                /* irisación del canto: retirada. Triplicaba el coste de la lente (una
-                                           refracción por canal) y en el canto fino apenas se veía; 0,05 la recupera */
-  /* Sombra de contacto corta + ambiental suave + filo exterior de medio píxel. */
-  --glass-shadow: 0 10px 26px -12px rgb(15 23 42 / 0.2), 0 2px 5px -2px rgb(15 23 42 / 0.1), 0 0 0 0.5px rgb(15 23 42 / 0.12);
-  --glass-inner-glow: 0;                /* resplandor blanco interior del perímetro: retirado (aspecto lechoso) */
-  /* Sin refracción (Safari, Firefox): un punto más de tinte en el núcleo; el desenfoque es el mismo. */
-  --glass-fallback-opacity: 0.17;
-  --glass-fallback-blur: 5px;           /* piezas de cristal de una sola capa (GlassButton) */
+  --glass-refraction-strength: 16;      /* px que se curva el fondo en el canto */
+  --glass-dispersion: 0;                /* irisación: retirada (triplicaba el coste de la lente; 0,05 la recupera) */
+  /* Halo medido en la referencia: ≈ 8 % de negro junto al canto, se pierde en ≈ 14 px; línea de contacto fina. */
+  --glass-shadow: 0 2px 22px rgb(15 23 42 / 0.17), 0 0 1.5px rgb(15 23 42 / 0.2);
+  /* Sin refracción (Safari, Firefox): el mismo velo; el desenfoque, un punto mayor. */
+  --glass-fallback-opacity: 0.45;
+  --glass-fallback-blur: 7px;
 }
 
 html.dark {
-  --glass-tint: 40 42 50;               /* cristal ahumado: sobre negro puro la pieza conserva cuerpo */
-  --glass-opacity: 0.3;
-  --glass-saturation: 112%;
-  --glass-brightness: 1.02;
-  --glass-core-saturation: 150%;
-  --glass-core-brightness: 0.86;
-  --glass-rim-opacity: 0.22;
+  --glass-tint: 44 44 50;               /* cristal ahumado: sobre negro puro la pieza conserva cuerpo */
+  --glass-opacity: 0.55;
+  --glass-saturation: 120%;
+  --glass-brightness: 0.9;
   --glass-border-opacity: 0.2;
-  --glass-highlight-opacity: 0.6;
-  --glass-dispersion: 0;
-  --glass-shadow: 0 14px 34px -12px rgb(0 0 0 / 0.7), 0 2px 6px -1px rgb(0 0 0 / 0.4), 0 0 0 0.5px rgb(255 255 255 / 0.06);
-  --glass-fallback-opacity: 0.34;
+  --glass-highlight-opacity: 0.5;
+  --glass-shadow: 0 8px 24px rgb(0 0 0 / 0.55), 0 0 2px rgb(0 0 0 / 0.6);
+  --glass-fallback-opacity: 0.55;
 }
 
-/* Capa base, desenfoque y grosor. Por defecto (sin refracción) es algo más esmerilada. */
+/* Capa base: velo plano + desenfoque. El interior es uniforme de canto a canto. */
 .liquid-glass {
   isolation: isolate;
   background: rgb(var(--glass-tint) / var(--glass-fallback-opacity));
-  -webkit-backdrop-filter: blur(var(--glass-fallback-blur)) saturate(var(--glass-core-saturation)) brightness(var(--glass-core-brightness));
-  backdrop-filter: blur(var(--glass-fallback-blur)) saturate(var(--glass-core-saturation)) brightness(var(--glass-core-brightness));
+  -webkit-backdrop-filter: blur(var(--glass-fallback-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  backdrop-filter: blur(var(--glass-fallback-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
   box-shadow:
-    /* canto: un hilo de luz arriba y otro, más tenue, abajo (sin trazo blanco alrededor) */
-    inset 0 1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.62)),
-    inset 0 -1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.26)),
-    /* volumen del bisel: la luz entra por arriba y se difumina hacia dentro; la base queda en sombra */
-    inset 0 7px 7px -7px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.55)),
-    inset 0 -8px 8px -8px rgb(15 23 42 / 0.2),
-    /* tinte del bisel (solo en el dock, que define --glass-bezel): un anillo del ancho del bisel, sin capa propia */
-    inset 0 0 0 var(--glass-bezel, 0px) rgb(var(--glass-tint) / var(--glass-rim-opacity)),
-    inset 0 0 14px 1px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * var(--glass-inner-glow))),
+    /* canto: en los extremos de la cápsula la luz entra un poco más (en la referencia el hilo se ensancha ahí) */
+    inset 2.5px 0 2.5px -1.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.7)),
+    inset -2.5px 0 2.5px -1.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.7)),
     var(--glass-shadow);
   transition: box-shadow 0.15s ease;
 }
 
-/* Chromium: cristal mucho más claro; el filtro SVG desenfoca un poco y curva el canto. */
+/* Chromium: el mismo velo; el filtro SVG desenfoca y además curva el fondo junto al canto. */
 .liquid-glass[data-refract] {
   background: rgb(var(--glass-tint) / var(--glass-opacity));
-  -webkit-backdrop-filter: var(--lens) saturate(var(--glass-core-saturation)) brightness(var(--glass-core-brightness));
-  backdrop-filter: var(--lens) saturate(var(--glass-core-saturation)) brightness(var(--glass-core-brightness));
+  -webkit-backdrop-filter: var(--lens) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  backdrop-filter: var(--lens) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
 }
 
-/* Reflejo interior: sin mancha blanca. Un velo mínimo en la parte alta y la luz que el cristal recoge en la base. */
+/* Interior plano, como en la referencia: sin manchas ni degradados de reflejo. Al pulsar, un velo mínimo de luz. */
 .liquid-glass::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background:
-    radial-gradient(64% 58% at 50% 112%, rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.16)), transparent 72%),
-    linear-gradient(180deg, rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.08)), transparent 40%);
+  background: rgb(255 255 255 / var(--glass-press, 0));
   transition: opacity 0.15s ease;
 }
 
-/* Canto especular: 1 px con brillo distinto por zonas (vivo arriba-izq. y abajo-der., casi nada en los lados). */
+/* Canto: un hilo blanco de 1 px en TODO el perímetro (en la referencia no se interrumpe), algo más vivo arriba a la
+   izquierda y abajo a la derecha. Sobre blanco se lee blanco; sobre color, como el color aclarado. */
 .liquid-glass::after {
   content: '';
   position: absolute;
@@ -469,31 +447,30 @@ html.dark {
   border-radius: inherit;
   pointer-events: none;
   background:
-    radial-gradient(34% 130% at 7% 8%, rgb(255 255 255 / 1), transparent 68%),
-    radial-gradient(30% 130% at 94% 93%, rgb(255 255 255 / 0.82), transparent 68%),
-    linear-gradient(180deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.05) 46%, rgb(255 255 255 / 0.24));
+    radial-gradient(36% 140% at 6% 6%, rgb(255 255 255 / 1), transparent 70%),
+    radial-gradient(32% 140% at 95% 95%, rgb(255 255 255 / 0.95), transparent 70%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.62) 50%, rgb(255 255 255 / 0.82));
   opacity: calc(var(--glass-highlight-opacity) * var(--glass-border-opacity) + 0.2);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 
-/* Al pulsar: un poco más de luz en el cristal (el hundimiento lo hace Motion). */
+/* Al pulsar: un poco más de luz en el cristal (el hundimiento lo hace el motor del dock). */
 .liquid-glass.is-pressed {
   --glass-highlight-opacity: 1.4;
+  --glass-press: 0.12;
 }
 
 html.dark .liquid-glass.is-pressed {
   --glass-highlight-opacity: 0.8;
+  --glass-press: 0.07;
 }
 
 html.dark .liquid-glass {
   box-shadow:
-    inset 0 1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.5)),
-    inset 0 -1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.16)),
-    inset 0 7px 7px -7px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.3)),
-    inset 0 -8px 8px -8px rgb(0 0 0 / 0.55),
-    inset 0 0 0 var(--glass-bezel, 0px) rgb(var(--glass-tint) / var(--glass-rim-opacity)),
+    inset 2.5px 0 2.5px -1.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.35)),
+    inset -2.5px 0 2.5px -1.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.35)),
     var(--glass-shadow);
 }
 
@@ -523,8 +500,8 @@ html.dark .glass-label span {
   text-shadow: 0 0 2px rgb(0 0 0 / 0.8), 0 0 8px rgb(0 0 0 / 0.5);
 }
 
-/* El texto del buscador del dock lleva el mismo halo que los iconos: con un cristal que deja pasar el color, es lo
-   que lo mantiene legible sobre contenido oscuro (tema claro) o muy claro (tema oscuro). Sobre la página no se ve. */
+/* El texto del buscador del dock lleva el mismo halo que los iconos: lo mantiene legible sobre contenido oscuro
+   (tema claro) o muy claro (tema oscuro). Sobre la página no se ve. */
 .dock-search {
   text-shadow: 0 0 2px rgb(255 255 255 / 0.9), 0 0 7px rgb(255 255 255 / 0.6);
 }
@@ -534,48 +511,37 @@ html.dark .dock-search {
 }
 
 /*
- * Indicador de la pestaña activa (MACROFASE 03.5): una zona más densa DENTRO del cristal, como la selección de la
- * barra de pestañas de iOS 26 (en la referencia, ~15 % más oscura que la barra, sin canto propio ni sombra).
- * Antes era una lente con su canto iluminado y su sombra exterior: se leía como un círculo gris puesto encima.
- * Sin backdrop-filter propio: al deslizarse ya no obliga a recomponer otro fondo dentro del cristal.
+ * Indicador de la pestaña activa: una zona más densa DENTRO del cristal, plana, sin canto ni sombra propios. En la
+ * referencia (barra de pestañas de iOS 26) la selección es ≈ 13 % más oscura que la barra (230 → 200) y nada más.
+ * Sin backdrop-filter propio: al deslizarse no obliga a recomponer otro fondo dentro del cristal.
  */
 .glass-indicator {
-  inset: 2px; /* 44 px dentro del núcleo de 48: el hueco no invade el bisel */
-  /* Hueco tallado en el mismo cristal: más denso arriba (sombra del canto del hueco) y con su labio de luz abajo. */
-  background: linear-gradient(180deg, rgb(60 60 67 / 0.17), rgb(60 60 67 / 0.1));
-  box-shadow:
-    inset 0 1px 2px rgb(15 23 42 / 0.13),
-    inset 0 -0.5px 0 rgb(255 255 255 / 0.6),
-    0 0.5px 0 rgb(255 255 255 / 0.3);
+  background: rgb(0 0 0 / 0.13);
 }
 
 html.dark .glass-indicator {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.19), rgb(255 255 255 / 0.12));
+  background: rgb(255 255 255 / 0.15);
+}
+
+/*
+ * Cámara del dock: destaca frente al cristal sin ser un disco negro (ni blanco en oscuro). Grafito con un punto de
+ * luz arriba y un hilo de canto; opaca, para no añadir otro filtro de fondo a una pieza que viaja durante la
+ * transformación del dock.
+ */
+.dock-cam-fill {
+  background: linear-gradient(180deg, #4a4d58 0%, #32343c 55%, #2a2c33 100%);
   box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.26),
-    inset 0 -1px 2px rgb(0 0 0 / 0.28);
+    inset 0 1px 0.5px rgb(255 255 255 / 0.28),
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    inset 0 -6px 8px -6px rgb(0 0 0 / 0.35);
 }
 
-/* Canto del hueco: un hilo desigual, como el del cristal pero invertido (arriba en sombra, abajo recoge la luz). */
-.glass-indicator::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  padding: 1px;
-  border-radius: inherit;
-  pointer-events: none;
-  background:
-    radial-gradient(60% 60% at 78% 100%, rgb(255 255 255 / 0.85), transparent 70%),
-    linear-gradient(180deg, rgb(15 23 42 / 0.14), transparent 42%, rgb(255 255 255 / 0.4));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-
-html.dark .glass-indicator::after {
-  background:
-    radial-gradient(60% 60% at 24% 0%, rgb(255 255 255 / 0.5), transparent 70%),
-    linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 45%, rgb(0 0 0 / 0.3));
+html.dark .dock-cam-fill {
+  background: linear-gradient(180deg, #e9eaef 0%, #d5d7de 55%, #c6c8d0 100%);
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.9),
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    inset 0 -6px 8px -6px rgb(15 23 42 / 0.18);
 }
 
 /* Más contraste (ajuste de accesibilidad): cristal más denso y filo visible; el contenido de detrás deja de competir. */
@@ -583,13 +549,11 @@ html.dark .glass-indicator::after {
   :root {
     --glass-opacity: 0.72;
     --glass-fallback-opacity: 0.8;
-    --glass-rim-opacity: 0.62;
     --glass-shadow: 0 8px 24px -10px rgb(15 23 42 / 0.3), 0 0 0 1px rgb(15 23 42 / 0.45);
   }
   html.dark {
     --glass-opacity: 0.8;
     --glass-fallback-opacity: 0.86;
-    --glass-rim-opacity: 0.7;
     --glass-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.5);
   }
   .glass-indicator { background: rgb(60 60 67 / 0.26); }
@@ -598,8 +562,8 @@ html.dark .glass-indicator::after {
 
 /* Navegadores sin backdrop-filter: mismo dock y mismo movimiento, con un cristal esmerilado casi opaco. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root { --glass-fallback-opacity: 0.86; --glass-rim-opacity: 0.7; }
-  html.dark { --glass-fallback-opacity: 0.9; --glass-rim-opacity: 0.78; }
+  :root { --glass-fallback-opacity: 0.86; }
+  html.dark { --glass-fallback-opacity: 0.9; }
 }
 
 /* ───────── Resumen (F2) ─────────
@@ -619,52 +583,13 @@ html[data-surface='resumen'] div:has(> main.app-scroll) {
    El dock separa el material aprobado en capas con la misma clase .liquid-glass
    (components/dock/MorphGlass.tsx): «optics» lleva solo el fondo refractado y el tinte, con tamaño fijo.
    Solo reparte propiedades; no modifica ninguna regla del bloque Liquid Glass. */
-:root .liquid-glass[data-part='optics'],
-:root .liquid-glass[data-part='core'] {
+:root .liquid-glass[data-part='optics'] {
   box-shadow: none;
   transition: none;
 }
 .liquid-glass[data-part='optics']::before,
-.liquid-glass[data-part='optics']::after,
-.liquid-glass[data-part='core']::before,
-.liquid-glass[data-part='core']::after {
+.liquid-glass[data-part='optics']::after {
   content: none;
-}
-/* Refinamiento óptico (2026-12-02): «optics» es el BISEL (toda la forma) y «core» el NÚCLEO, metido hacia dentro, con
-   un desenfoque corto y un tinte ligero. El anillo que queda entre ambos da el grosor del cristal.
-   · Sin refracción (Safari / iOS, Firefox): el bisel NO lleva backdrop-filter ni pinta nada; el fondo se ve tal cual,
-     nítido. Solo el núcleo filtra el fondo: una pasada por pieza, la misma cantidad que antes, sobre menos superficie
-     y con menos radio. El aspecto no depende de cómo componga cada motor dos filtros superpuestos.
-   · Con refracción (Chromium): el bisel lleva la lente SVG, que curva el fondo en el canto, y el núcleo va encima.
-   El tinte mínimo del bisel lo pintan las piezas del canto (anillo --glass-bezel de su box-shadow). */
-.liquid-glass[data-part='optics'] {
-  --glass-blur: var(--glass-rim-blur); /* lo lee MorphGlass para la lente del bisel */
-  background: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.liquid-glass[data-part='optics'][data-refract] {
-  background: none;
-  -webkit-backdrop-filter: var(--lens) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
-  backdrop-filter: var(--lens) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
-}
-.liquid-glass[data-part='core'] {
-  background: rgb(var(--glass-tint) / var(--glass-fallback-opacity));
-  -webkit-backdrop-filter: blur(var(--glass-core-blur)) saturate(var(--glass-core-saturation)) brightness(var(--glass-core-brightness));
-  backdrop-filter: blur(var(--glass-core-blur)) saturate(var(--glass-core-saturation)) brightness(var(--glass-core-brightness));
-}
-.liquid-glass[data-part='core'][data-refract] {
-  background: rgb(var(--glass-tint) / var(--glass-opacity));
-}
-@media (prefers-reduced-transparency: reduce) {
-  .liquid-glass[data-part='optics'],
-  .liquid-glass[data-part='optics'][data-refract],
-  .liquid-glass[data-part='core'],
-  .liquid-glass[data-part='core'][data-refract] {
-    background: var(--app-bg);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 /* Dock en el compositor (D072, components/dock/MorphGlass.tsx): el material se reparte en «optics» (fondo
    refractado + tinte), «velo» (solo el reflejo ::before, escalado en X) y «edge» (canto, grosor, reflejos internos
