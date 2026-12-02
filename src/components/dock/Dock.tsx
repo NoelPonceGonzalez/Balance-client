@@ -161,6 +161,23 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
   const searching = withSearch && (focused || opened || query.length > 0);
   const shown = compact || searching;
   useEffect(() => { setOpened(false); setFocused(false); }, [section]);
+  // Tocar la lupa solo despliega el campo; el teclado no sale hasta que se toca el campo ya desplegado. `fieldReady`
+  // pasa a verdadero cuando el campo lleva un momento a la vista: el toque que lo abre nunca llega a enfocarlo.
+  const [fieldReady, setFieldReady] = useState(false);
+  useEffect(() => {
+    if (!shown) { setFieldReady(false); return; }
+    const timer = window.setTimeout(() => setFieldReady(true), 320);
+    return () => window.clearTimeout(timer);
+  }, [shown]);
+  // Abierto sin escribir: tocar fuera del dock lo recoge.
+  useEffect(() => {
+    if (!opened || focused || query.length > 0) return;
+    const onDown = (event: PointerEvent) => {
+      if (!(event.target as HTMLElement | null)?.closest?.('[data-dock]')) setOpened(false);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, [opened, focused, query]);
 
   // Ancho del contenedor: se mide solo al cambiar de tamaño.
   const boxRef = useRef<HTMLDivElement>(null);
@@ -501,14 +518,21 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
                 </div>
               </div>
 
-              {/* Contenido de B: lupa en reposo; al abrirse, el campo del buscador único. Tocarla enfoca el campo (mismo gesto).
-                  Con movimiento reducido la composición cambia de golpe: se espera al foco (clic) para que la cámara no
-                  aparezca bajo el dedo antes de soltarlo. */}
+              {/* Contenido de B: lupa en reposo; al abrirse, el campo del buscador único. Tocar la lupa solo lo despliega;
+                  el foco (y el teclado) llega al tocar el campo ya desplegado. Con movimiento reducido la composición
+                  cambia de golpe: se espera al clic para que la cámara no aparezca bajo el dedo antes de soltarlo. */}
               {withSearch && (
                 <div ref={contentB} className="absolute left-0 top-0 overflow-hidden rounded-full" style={{ width: bMax, height: GLASS_H }}>
                   <div ref={contentBInner} className="absolute left-0 top-0 overflow-hidden rounded-full" style={{ width: bMax, height: GLASS_H }}>
                     <div ref={contentBCounter} className="absolute left-0 top-0" style={{ width: bMax, height: GLASS_H }}>
-                      <label aria-label={shown ? undefined : 'Buscar'} className="pointer-events-auto flex h-full cursor-text items-center gap-2.5 pl-[18px] pr-2" style={{ width: bMax }} onPointerDown={() => { if (!shown && !reduceMotion) setOpened(true); }}>
+                      <label aria-label={shown ? undefined : 'Buscar'} className="pointer-events-auto flex h-full cursor-text items-center gap-2.5 pl-[18px] pr-2" style={{ width: bMax }}
+                        onPointerDown={() => { if (!shown && !reduceMotion) setOpened(true); }}
+                        onClick={(event) => {
+                          if (fieldReady || (event.target as HTMLElement).closest('button')) return;
+                          event.preventDefault(); // el toque que despliega el campo no lo enfoca
+                          setOpened(true);
+                        }}
+                      >
                         <span className="glass-label grid shrink-0 place-items-center text-slate-600 dark:text-slate-300"><Search size={20} strokeWidth={1.9} /></span>
                         <span ref={typingRef} className="flex min-w-0 flex-1 items-center">
                           <input
@@ -521,6 +545,8 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
                             aria-label={entry?.placeholder || 'Buscar'}
                             placeholder={entry?.placeholder || 'Buscar'}
                             onChange={(event) => control?.setQuery(event.target.value)}
+                            tabIndex={shown ? 0 : -1}
+                            style={{ pointerEvents: fieldReady ? 'auto' : 'none' }}
                             onFocus={() => setFocused(true)}
                             onBlur={() => { setFocused(false); setOpened(false); }}
                             onKeyDown={(event) => {
