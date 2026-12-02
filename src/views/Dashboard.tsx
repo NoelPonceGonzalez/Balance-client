@@ -33,6 +33,7 @@ import { glide, jelly, quickOut, softSpring, SPRING_EASE } from '@/lib/motion';
 import { ChartToggle, RangeBar, ScopeTabs, createScrub, useResumenSurface, useScrub, useShellScroll, type ScrubStore } from '@/components/ResumenParts';
 import { WealthSheet } from '@/components/finance/WealthSheet';
 import { InvestmentsSheet } from '@/components/finance/InvestmentsSheet';
+import { FinanceSheet } from '@/components/finance/FinanceSheet';
 const HIDE_KEY = 'pat_hide_money';
 const SORT_KEY = 'pat_dash_sort';
 
@@ -1150,7 +1151,7 @@ export function Dashboard({ heroMs, home, books }: { heroMs: number; home: numbe
   const [pieceDelete, setPieceDelete] = useState(false);
   const [countExtras, setCountExtras] = useState(() => localStorage.getItem('pat_count_extras') === '1');
   // MACROFASE 02: hojas de patrimonio neto, inversiones y finanzas del mes (acceso secundario desde las píldoras).
-  const [sheet, setSheet] = useState<'wealth' | 'investments' | null>(null);
+  const [sheet, setSheet] = useState<'wealth' | 'investments' | 'finance' | null>(null);
   const [extraDraft, setExtraDraft] = useState<ExtraDraft | null>(null);
   const [extraError, setExtraError] = useState('');
   const [keepAsk, setKeepAsk] = useState<{ name: string; amount: number } | null>(null);
@@ -1917,6 +1918,11 @@ export function Dashboard({ heroMs, home, books }: { heroMs: number; home: numbe
             Inversiones
           </button>
         )}
+        {data && (
+          <button type="button" onClick={() => setSheet('finance')} className={CHIP}>
+            Este mes
+          </button>
+        )}
       </div>
     </>
   );
@@ -1927,6 +1933,7 @@ export function Dashboard({ heroMs, home, books }: { heroMs: number; home: numbe
       {followModal}
       {sheet === 'wealth' && <WealthSheet hidden={hidden} countExtras={countExtras} onClose={() => setSheet(null)} />}
       {sheet === 'investments' && <InvestmentsSheet hidden={hidden} onClose={() => setSheet(null)} />}
+      {sheet === 'finance' && <FinanceSheet hidden={hidden} onClose={() => setSheet(null)} />}
     </div>
   );
 

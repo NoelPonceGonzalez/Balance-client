@@ -17,6 +17,7 @@ import { growFrom } from '@/lib/flip';
 import { formatDay } from '@/lib/format';
 import { createIntent } from '@/lib/idempotency';
 import { CATEGORIES } from '@/lib/labels';
+import { budgetHint, pickable, type BudgetRow, type CategoryRow } from '@/lib/finance-view';
 import {
   accountingDefault,
   localDay,
@@ -26,6 +27,7 @@ import {
   periodProblem,
   periodTag,
   QUICK_PRESETS,
+  recentTemplates,
   shiftPeriod,
   templatePeriod,
   type Overlaps,
@@ -119,6 +121,10 @@ export function QuickEntrySheet({ accounts, recent, onClose, onSaved, origin }: 
   const closeRef = useRef<(() => void) | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const overlapSeq = useRef(0);
+  // 5.C.10: «Repetir» con los agrupados de cualquier mes (consulta acotada) y categorías y presupuestos del usuario.
+  const [remote, setRemote] = useState<QuickTemplate[] | null>(null);
+  const [categories, setCategories] = useState<CategoryRow[]>([]);
+  const [budgets, setBudgets] = useState<{ month: string; rows: BudgetRow[] } | null>(null);
   const snap = JSON.stringify([mode, accountId, balanceId, amount, real, span, period, date, category, description, choice]);
   const startSnap = useRef(snap);
   const dirty = snap !== startSnap.current && state !== 'saved';
@@ -151,6 +157,27 @@ export function QuickEntrySheet({ accounts, recent, onClose, onSaved, origin }: 
     }, 300);
     return () => window.clearTimeout(wait);
   }, [grouped, site?.id, mode, category, period?.from, period?.to, period?.kind]);
+
+  useEffect(() => {
+    let alive = true;
+    api<{ movements: Parameters<typeof recentTemplates>[0] }>('/api/finance/quick-recent')
+      .then((data) => { if (alive) setRemote(recentTemplates(data.movements, 6)); })
+      .catch(() => { /* Sin conexión: se quedan los del mes visible. */ });
+    api<{ categories: CategoryRow[] }>('/api/finance/categories')
+      .then((data) => { if (alive) setCategories(data.categories); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  const budgetMonth = date.slice(0, 7);
+  useEffect(() => {
+    if (mode !== 'expense' || !/^\d{4}-\d{2}$/.test(budgetMonth)) return;
+    let alive = true;
+    api<{ month: string; budgets: BudgetRow[] }>(`/api/finance/budgets?month=${budgetMonth}`)
+      .then((data) => { if (alive) setBudgets({ month: data.month, rows: data.budgets }); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [mode, budgetMonth]);
 
   const chooseSpan = (next: Span) => {
     reset();
@@ -268,7 +295,9 @@ export function QuickEntrySheet({ accounts, recent, onClose, onSaved, origin }: 
 
   const logoOf = (account: SheetAccount) => <PlatformLogo name={account.platform || account.name} size={28} />;
   const accountOption = (item: SheetAccount): PickOption => ({ id: item.id, label: item.name, hint: money(item.balance, item.currency), logo: logoOf(item) });
-  const templates = [...recent.filter((item) => item.type === mode), ...QUICK_PRESETS.filter((item) => item.type === mode)];
+  const templates = [...(remote ?? recent).filter((item) => item.type === mode), ...QUICK_PRESETS.filter((item) => item.type === mode)];
+  const categoryOptions = categories.length && flowing ? pickable(categories, mode as 'expense' | 'income') : CATEGORIES;
+  const hint = mode === 'expense' && budgets && budgets.month === date.slice(0, 7) ? budgetHint(category, budgets.rows, categories, Number(amount)) : null;
 
   const balanceLines: SummaryLine[] = [];
   let balanceNote = '';
@@ -352,6 +381,11 @@ export function QuickEntrySheet({ accounts, recent, onClose, onSaved, origin }: 
                   ? <SearchPick row label="Cuenta" value={site.id} disabled={busy} options={flowAccounts.map(accountOption)} onChange={(id) => { reset(); setAccountId(id); }} />
                   : <RowStatic label="Cuenta" value={site.name} hint={money(site.balance, site.currency)} logo={logoOf(site)} />}
                 <RowText id={`${ids}-category`} label="Categoría" placeholder="Opcional" list={`${ids}-categories`} value={category} onChange={(next) => { reset(); setCategory(next); }} />
+                {hint && (
+                  <p className={cn('px-4 pb-2 text-[13px] font-medium', hint.after < 0 ? 'text-[#c8242f] dark:text-[#ff6b6b]' : 'text-slate-500 dark:text-slate-400')}>
+                    Presupuesto de {hint.budget.category}: quedan {money(hint.budget.remaining, 'EUR')} de {money(hint.budget.amount, 'EUR')}{Number(amount) > 0 ? ` · con este, ${hint.after < 0 ? `te pasarías ${money(-hint.after, 'EUR')}` : `quedarían ${money(hint.after, 'EUR')}`}` : ''}
+                  </p>
+                )}
                 <RowText id={`${ids}-note`} label="Nota" placeholder="Opcional" maxLength={500} value={description} onChange={(next) => { setDuplicate(''); setDescription(next); }} />
               </FormGroup>
 
@@ -428,7 +462,7 @@ export function QuickEntrySheet({ accounts, recent, onClose, onSaved, origin }: 
               <OpSummary title="Resultado" lines={balanceLines} note={balanceNote || undefined} />
             </>
           )}
-          {suggest && <datalist id={`${ids}-categories`}>{CATEGORIES.map((item) => <option key={item} value={item} />)}</datalist>}
+          {suggest && <datalist id={`${ids}-categories`}>{categoryOptions.map((item) => <option key={item} value={item} />)}</datalist>}
         </fieldset>
       )}
 
