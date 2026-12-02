@@ -13,6 +13,7 @@ import { EntrySheet } from '@/components/EntrySheet';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { api, ApiError } from '@/lib/api';
+import { createIntent } from '@/lib/idempotency';
 import { loadMovementPages } from '@/lib/history';
 import { shapeLine } from '@/lib/shape-line';
 import { OriginGlyph, OriginPicker } from '@/components/OriginMark';
@@ -935,6 +936,8 @@ export function Wallets({ accounts, hidden, beat = 0, openId, paneSlot = null, o
   const [sheetFrom, setSheetFrom] = useState<DOMRect | null>(null);
   const [entryMore, setEntryMore] = useState(false);
   const [fixedDraft, setFixedDraft] = useState<FixedDraft | null>(null);
+  // B027: un fijo o un extra del plan no se apunta dos veces con un doble toque o al repetir tras perder la respuesta.
+  const [planIntent] = useState(() => createIntent('plan'));
   const [ledger, setLedger] = useState<null | 'cash' | 'moves'>(null);
   const [detail, setDetail] = useState<{ label: string; note: string; amount: number; image?: string | null } | null>(null);
   const [pane, setPane] = useState<0 | 1>(() => openingPane(accounts, openId));
@@ -1348,10 +1351,13 @@ export function Wallets({ accounts, hidden, beat = 0, openId, paneSlot = null, o
             body: JSON.stringify({ key: entryDraft.key, name, amount, date: entryDraft.date, image: entryDraft.image }),
           });
         } else {
+          const extraBody = { name, amount, date: entryDraft.date, direction: entryDraft.direction, paid: true, image: entryDraft.image };
           await api(`/api/plans/${current.planId}/extra`, {
             method: 'POST',
-            body: JSON.stringify({ name, amount, date: entryDraft.date, direction: entryDraft.direction, paid: true, image: entryDraft.image }),
+            body: JSON.stringify(extraBody),
+            idempotencyKey: planIntent.keyFor(['extra', current.planId, extraBody]),
           });
+          planIntent.settle();
         }
       } else {
         const path = entryDraft.id ? `/api/wallets/${current.key}/entries/${entryDraft.id}` : `/api/wallets/${current.key}/entries`;
@@ -1385,18 +1391,21 @@ export function Wallets({ accounts, hidden, beat = 0, openId, paneSlot = null, o
       const amount = Number(fixedDraft.amount);
       if (!fixedDraft.name.trim()) throw new Error('Escribe qué es.');
       if (!(amount > 0)) throw new Error('El importe tiene que ser mayor que cero.');
+      const fixedBody = {
+        name: fixedDraft.name.trim(),
+        amount,
+        direction: fixedDraft.direction,
+        rhythm: fixedDraft.rhythm,
+        dayOfMonth: Number(fixedDraft.dayOfMonth || 1),
+        everyWeeks: Number(fixedDraft.everyWeeks || 12),
+        startDate: fixedDraft.startDate,
+      };
       await api(`/api/plans/${current.planId}/fixed`, {
         method: 'POST',
-        body: JSON.stringify({
-          name: fixedDraft.name.trim(),
-          amount,
-          direction: fixedDraft.direction,
-          rhythm: fixedDraft.rhythm,
-          dayOfMonth: Number(fixedDraft.dayOfMonth || 1),
-          everyWeeks: Number(fixedDraft.everyWeeks || 12),
-          startDate: fixedDraft.startDate,
-        }),
+        body: JSON.stringify(fixedBody),
+        idempotencyKey: planIntent.keyFor(['fijo', current.planId, fixedBody]),
       });
+      planIntent.settle();
       setFixedDraft(null);
       await onSaved?.();
     } catch (err) {

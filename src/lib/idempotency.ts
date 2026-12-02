@@ -32,6 +32,12 @@ const IDEMPOTENT_WRITES: [string, RegExp][] = [
   ['DELETE', /^\/api\/plans\/[a-f0-9]{24}\/gasto\/[a-f0-9]{24}$/i],
   // B032: editar un gasto ya cargado cambia su movimiento y el saldo de quien pagó.
   ['PATCH', /^\/api\/plans\/[a-f0-9]{24}\/gasto\/[a-f0-9]{24}$/i],
+  // B027 (cierre): planes. Crear, fijos y extras añaden; compra, tanda, confirmar, apuntes y liquidación cambian
+  // estado con efectos (precio del momento, avisos). `mark`, `pot` y editar una tanda son idempotentes por sí mismos.
+  ['POST', /^\/api\/plans$/],
+  ['POST', /^\/api\/plans\/[a-f0-9]{24}\/(compra|settle|entry|fixed|extra)$/i],
+  ['DELETE', /^\/api\/plans\/[a-f0-9]{24}\/tanda\/[A-Za-z0-9_-]{1,40}$/i],
+  ['POST', /^\/api\/plans\/[a-f0-9]{24}\/liquidacion\/[a-f0-9]{24}\/(pagado|recibido|no-recibido)$/i],
   ['POST', /^\/api\/plans\/[a-f0-9]{24}\/gasto\/[a-f0-9]{24}\/aceptar$/i],
 ];
 
@@ -90,7 +96,15 @@ function fingerprint(text: string): string {
   return (((h2 >>> 0) & 0x1fffff) * 0x100000000 + (h1 >>> 0)).toString(36);
 }
 
-const INTENT_TTL_MS = 24 * 60 * 60 * 1000;
+/**
+ * B027 (cierre de la etapa 03): la clave pendiente vive lo mismo que su resultado en el servidor (30 días,
+ * `IDEMPOTENCY_TTL_MS`). Con 24 h, una operación cuyo resultado no llegó podía repetirse al día siguiente con una
+ * clave nueva y apuntarse dos veces. Mientras la clave exista, repetir lo mismo devuelve lo que ya se guardó.
+ * Solo se guarda la huella y la clave (nunca importes, cuentas ni datos de la operación).
+ */
+export const INTENT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** Pendientes como mucho por usuario: las más antiguas se olvidan primero. */
+export const INTENT_MAX = 100;
 
 /** Usuario de la sesión (del token), para no mezclar intenciones entre cuentas del mismo navegador. */
 function sessionUser(): string {
@@ -113,6 +127,8 @@ function readStore(slot: string): Stored {
     const data = raw ? (JSON.parse(raw) as Stored) : {};
     const now = Date.now();
     for (const [id, entry] of Object.entries(data)) if (!entry || now - entry.at > INTENT_TTL_MS) delete data[id];
+    const live = Object.entries(data).sort((left, right) => right[1].at - left[1].at);
+    for (const [id] of live.slice(INTENT_MAX)) delete data[id];
     return data;
   } catch {
     return {};

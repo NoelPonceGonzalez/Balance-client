@@ -16,6 +16,7 @@ import { cachedApi, peek } from '@/lib/query';
 import { Button } from '@/components/ui/Button';
 import { Input, fieldClass } from '@/components/ui/Input';
 import { api } from '@/lib/api';
+import { createIntent } from '@/lib/idempotency';
 import { jelly, quickOut, softSpring } from '@/lib/motion';
 import { formatDay, formatEur, formatSignedEur } from '@/lib/format';
 import { planImageFileName, renderPlanPng } from '@/lib/plan-image';
@@ -535,6 +536,8 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
   const [items, setItems] = useState<PlanItem[]>(() => peek<{ plans: PlanItem[] }>('/api/plans')?.plans ?? []);
   const [accounts, setAccounts] = useState<AccountRow[]>(() => peek<{ accounts: AccountRow[] }>('/api/accounts')?.accounts ?? []);
   const [selected, setSelected] = useState<string | null>(null);
+  // B027: crear un plan o añadir un extra no se duplica con un doble toque ni al repetir tras perder la respuesta.
+  const [planIntent] = useState(() => createIntent('plan'));
   const [monthOpen, setMonthOpen] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -625,7 +628,9 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
         if (!name) throw new Error('Ponle un nombre.');
         const contributed = Number(draft.contributed || 0);
         if (!Number.isFinite(contributed) || contributed < 0) throw new Error('Lo aportado no puede ser negativo.');
-        const saved = await api<{ plan: PlanRow }>('/api/plans', { method: 'POST', body: JSON.stringify({ name, kind: 'gastos', contributed }) });
+        const fresh = { name, kind: 'gastos', contributed };
+        const saved = await api<{ plan: PlanRow }>('/api/plans', { method: 'POST', body: JSON.stringify(fresh), idempotencyKey: planIntent.keyFor(['crear', fresh]) });
+        planIntent.settle();
         setDraft(null);
         setEditing(null);
         await load();
@@ -637,7 +642,8 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
       if (!body.targetDate || !body.startDate) throw new Error('Faltan las fechas del plan.');
       const saved = editing
         ? await api<{ plan: PlanRow }>(`/api/plans/${editing}`, { method: 'PATCH', body: JSON.stringify(body) })
-        : await api<{ plan: PlanRow }>('/api/plans', { method: 'POST', body: JSON.stringify(body) });
+        : await api<{ plan: PlanRow }>('/api/plans', { method: 'POST', body: JSON.stringify(body), idempotencyKey: planIntent.keyFor(['crear', body]) });
+      if (!editing) planIntent.settle();
       setDraft(null);
       setEditing(null);
       await load();
@@ -844,10 +850,13 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
     }
     setError('');
     try {
+      const extraBody = { name: extra.name.trim(), amount, date: extra.date, direction: extra.direction, image: extra.image || '' };
       await api(`/api/plans/${docId(plan)}/extra`, {
         method: 'POST',
-        body: JSON.stringify({ name: extra.name.trim(), amount, date: extra.date, direction: extra.direction, image: extra.image || '' }),
+        body: JSON.stringify(extraBody),
+        idempotencyKey: planIntent.keyFor(['extra', docId(plan), extraBody]),
       });
+      planIntent.settle();
       setExtra(null);
       await load();
       if (extra.direction === 'out') setKeepAsk({ name: extra.name.trim(), amount, date: extra.date, image: extra.image || '' });
