@@ -1,6 +1,6 @@
 import { InstallApp } from '@/components/InstallApp';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ArrowLeftRight, Camera, ChevronRight, LayoutDashboard, LineChart, Search, Target } from 'lucide-react';
 import { AppLock } from '@/components/AppLock';
 import { PasswordReset } from '@/components/PasswordReset';
 import { PlanOffer } from '@/components/PlanOffer';
@@ -288,7 +288,7 @@ export function Settings({
       </Group>
 
       <Group title="Dock">
-        <div className="settings-list" role="radiogroup" aria-label="Dock">
+        <div className="space-y-3 px-3 py-3" role="radiogroup" aria-label="Dock">
           {DOCK_LOOKS.map((look) => {
             const on = dockLook === look.id;
             return (
@@ -297,22 +297,43 @@ export function Settings({
                 type="button"
                 role="radio"
                 aria-checked={on}
+                data-look={look.id}
                 onClick={() => {
                   saveDockLook(look.id);
                   setDockLook(look.id);
                 }}
-                className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-slate-100/80 dark:active:bg-white/[0.06]"
+                className={cn('dock-sample block w-full rounded-2xl p-1.5 text-left', on ? 'bg-slate-950/[0.05] ring-1 ring-slate-950/15 dark:bg-white/[0.08] dark:ring-white/20' : 'ring-1 ring-transparent')}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-semibold">{look.label}</span>
-                  <span className="mt-0.5 block text-xs font-medium text-slate-400">{look.hint}</span>
+                <span className="flex items-center gap-3 px-2 pb-2 pt-1">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold">{look.label}</span>
+                    <span className="mt-0.5 block text-xs font-medium text-slate-400">{look.hint}</span>
+                  </span>
+                  <span aria-hidden className={cn('h-2.5 w-2.5 shrink-0 rounded-full', on ? 'bg-slate-950 dark:bg-white' : 'bg-slate-200 dark:bg-white/15')} />
                 </span>
-                <span aria-hidden className={cn('h-2.5 w-2.5 shrink-0 rounded-full', on ? 'bg-slate-950 dark:bg-white' : 'bg-slate-200 dark:bg-white/15')} />
+                <span className="dock-sample-stage relative block h-32 overflow-hidden rounded-[18px]">
+                  <span className="absolute inset-x-2 bottom-2.5 flex items-center justify-center gap-2">
+                    <span className="liquid-glass relative flex h-14 min-w-0 flex-1 items-center justify-between rounded-full px-1">
+                      <span aria-hidden className="glass-indicator pointer-events-none absolute left-1 top-1 h-12 w-12 rounded-full" />
+                      <span className="relative grid h-12 w-12 shrink-0 place-items-center text-slate-950"><LayoutDashboard size={20} strokeWidth={2.25} /></span>
+                      <span className="relative grid h-12 w-12 shrink-0 place-items-center text-slate-600"><LineChart size={20} strokeWidth={1.75} /></span>
+                      <span className="relative grid h-12 w-12 shrink-0 place-items-center">
+                        <span className="dock-cam-fill absolute inset-0.5 rounded-full" />
+                        <Camera size={18} strokeWidth={1.75} className="relative text-white" />
+                      </span>
+                      <span className="relative grid h-12 w-12 shrink-0 place-items-center text-slate-600"><Target size={20} strokeWidth={1.75} /></span>
+                      <span className="relative grid h-12 w-12 shrink-0 place-items-center text-slate-600"><ArrowLeftRight size={20} strokeWidth={1.75} /></span>
+                    </span>
+                    <span className="liquid-glass grid h-14 w-14 shrink-0 place-items-center rounded-full text-slate-600">
+                      <Search size={20} strokeWidth={1.9} />
+                    </span>
+                  </span>
+                </span>
               </button>
             );
           })}
         </div>
-        <p className="px-4 pb-4 text-xs font-medium leading-5 text-slate-400">El dock de abajo cambia al momento. Sirve para compararlos.</p>
+        <p className="px-4 pb-4 text-xs font-medium leading-5 text-slate-400">Toca uno y el dock de abajo cambia. Los cuatro usan el mismo fondo para comparar el cristal.</p>
       </Group>
 
       <Group title="Móvil">

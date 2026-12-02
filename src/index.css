@@ -595,8 +595,8 @@ html.dark[data-dock-look='old-clear'] {
   --glass-opacity: 0.08;
   --glass-fallback-opacity: 0.22;
 }
-html[data-dock-look='old'] .liquid-glass:not([data-part='optics']):not([data-part='velo']),
-html[data-dock-look='old-clear'] .liquid-glass:not([data-part='optics']):not([data-part='velo']) {
+html[data-dock-look='old'] [data-dock] .liquid-glass:not([data-part='optics']):not([data-part='velo']),
+html[data-dock-look='old-clear'] [data-dock] .liquid-glass:not([data-part='optics']):not([data-part='velo']) {
   box-shadow:
     inset 0 1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.9)),
     inset 0 -1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.45)),
@@ -605,8 +605,8 @@ html[data-dock-look='old-clear'] .liquid-glass:not([data-part='optics']):not([da
     inset 0 -10px 14px -12px rgb(15 23 42 / 0.18),
     var(--glass-shadow);
 }
-html.dark[data-dock-look='old'] .liquid-glass:not([data-part='optics']):not([data-part='velo']),
-html.dark[data-dock-look='old-clear'] .liquid-glass:not([data-part='optics']):not([data-part='velo']) {
+html.dark[data-dock-look='old'] [data-dock] .liquid-glass:not([data-part='optics']):not([data-part='velo']),
+html.dark[data-dock-look='old-clear'] [data-dock] .liquid-glass:not([data-part='optics']):not([data-part='velo']) {
   box-shadow:
     inset 0 1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.55)),
     inset 0 -1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.2)),
@@ -615,23 +615,23 @@ html.dark[data-dock-look='old-clear'] .liquid-glass:not([data-part='optics']):no
     inset 0 -10px 14px -12px rgb(0 0 0 / 0.5),
     var(--glass-shadow);
 }
-html[data-dock-look='old'] .liquid-glass::before,
-html[data-dock-look='old-clear'] .liquid-glass::before {
+html[data-dock-look='old'] [data-dock] .liquid-glass::before,
+html[data-dock-look='old-clear'] [data-dock] .liquid-glass::before {
   background:
     radial-gradient(38% 70% at 14% 0%, rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.42)), transparent 70%),
     radial-gradient(30% 60% at 92% 100%, rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.18)), transparent 70%),
     linear-gradient(180deg, rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.1)), transparent 45%);
 }
-html[data-dock-look='old'] .liquid-glass::after,
-html[data-dock-look='old-clear'] .liquid-glass::after {
+html[data-dock-look='old'] [data-dock] .liquid-glass::after,
+html[data-dock-look='old-clear'] [data-dock] .liquid-glass::after {
   padding: 1.5px;
   background:
     radial-gradient(28% 120% at 6% 15%, rgb(255 255 255 / 1), transparent 70%),
     radial-gradient(28% 120% at 94% 85%, rgb(255 255 255 / 0.85), transparent 70%),
     linear-gradient(180deg, rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.18) 45%, rgb(255 255 255 / 0.4));
 }
-html[data-dock-look='old'] .glass-indicator,
-html[data-dock-look='old-clear'] .glass-indicator {
+html[data-dock-look='old'] [data-dock] .glass-indicator,
+html[data-dock-look='old-clear'] [data-dock] .glass-indicator {
   background:
     linear-gradient(180deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.04) 60%),
     rgb(120 120 128 / 0.16);
@@ -644,8 +644,8 @@ html[data-dock-look='old-clear'] .glass-indicator {
     inset 0 -6px 10px -8px rgb(15 23 42 / 0.18),
     0 2px 8px -2px rgb(15 23 42 / 0.16);
 }
-html.dark[data-dock-look='old'] .glass-indicator,
-html.dark[data-dock-look='old-clear'] .glass-indicator {
+html.dark[data-dock-look='old'] [data-dock] .glass-indicator,
+html.dark[data-dock-look='old-clear'] [data-dock] .glass-indicator {
   background:
     linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.03) 60%),
     rgb(255 255 255 / 0.08);
@@ -655,15 +655,105 @@ html.dark[data-dock-look='old-clear'] .glass-indicator {
     inset 0 -6px 10px -8px rgb(0 0 0 / 0.5),
     0 2px 8px -2px rgb(0 0 0 / 0.4);
 }
-html[data-dock-look='old'] .dock-cam-fill,
-html[data-dock-look='old-clear'] .dock-cam-fill {
+html[data-dock-look='old'] [data-dock] .dock-cam-fill,
+html[data-dock-look='old-clear'] [data-dock] .dock-cam-fill {
   background: #020617;
   box-shadow: none;
 }
-html.dark[data-dock-look='old'] .dock-cam-fill,
-html.dark[data-dock-look='old-clear'] .dock-cam-fill {
+html.dark[data-dock-look='old'] [data-dock] .dock-cam-fill,
+html.dark[data-dock-look='old-clear'] [data-dock] .dock-cam-fill {
   background: #fff;
   box-shadow: none;
+}
+
+/* Las cuatro muestras de Ajustes llevan su propio cristal, aunque el dock de abajo tenga otro. */
+.dock-sample[data-look='now'],
+.dock-sample[data-look='now-clear'] {
+  --glass-tint: 225 228 235;
+  --glass-opacity: 0.2;
+  --glass-blur: 3px;
+  --glass-saturation: 112%;
+  --glass-brightness: 1;
+  --glass-border-opacity: 0.8;
+  --glass-highlight-opacity: 1;
+  --glass-shadow: 0 2px 22px rgb(15 23 42 / 0.17), 0 0 1.5px rgb(15 23 42 / 0.2);
+  --glass-fallback-opacity: 0.24;
+  --glass-fallback-blur: 3px;
+}
+.dock-sample[data-look='now-clear'] {
+  --glass-opacity: 0.06;
+  --glass-fallback-opacity: 0.1;
+}
+.dock-sample[data-look='old'],
+.dock-sample[data-look='old-clear'] {
+  --glass-tint: 255 255 255;
+  --glass-opacity: 0.12;
+  --glass-blur: 3px;
+  --glass-saturation: 165%;
+  --glass-brightness: 1.04;
+  --glass-border-opacity: 0.6;
+  --glass-highlight-opacity: 1;
+  --glass-shadow: 0 10px 28px -8px rgb(15 23 42 / 0.22), 0 2px 6px -1px rgb(15 23 42 / 0.1);
+  --glass-fallback-opacity: 0.32;
+  --glass-fallback-blur: 10px;
+}
+.dock-sample[data-look='old-clear'] {
+  --glass-opacity: 0.04;
+  --glass-fallback-opacity: 0.12;
+}
+.dock-sample[data-look='old'] .liquid-glass,
+.dock-sample[data-look='old-clear'] .liquid-glass {
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.9)),
+    inset 0 -1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.45)),
+    inset 0 0 0 1px rgb(255 255 255 / calc(var(--glass-border-opacity) * 0.35)),
+    inset 0 0 14px 1px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.22)),
+    inset 0 -10px 14px -12px rgb(15 23 42 / 0.18),
+    var(--glass-shadow);
+}
+.dock-sample[data-look='old'] .liquid-glass::before,
+.dock-sample[data-look='old-clear'] .liquid-glass::before {
+  background:
+    radial-gradient(38% 70% at 14% 0%, rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.42)), transparent 70%),
+    radial-gradient(30% 60% at 92% 100%, rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.18)), transparent 70%),
+    linear-gradient(180deg, rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.1)), transparent 45%);
+}
+.dock-sample[data-look='old'] .liquid-glass::after,
+.dock-sample[data-look='old-clear'] .liquid-glass::after {
+  padding: 1.5px;
+  background:
+    radial-gradient(28% 120% at 6% 15%, rgb(255 255 255 / 1), transparent 70%),
+    radial-gradient(28% 120% at 94% 85%, rgb(255 255 255 / 0.85), transparent 70%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.18) 45%, rgb(255 255 255 / 0.4));
+}
+.dock-sample[data-look='old'] .glass-indicator,
+.dock-sample[data-look='old-clear'] .glass-indicator {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.04) 60%),
+    rgb(120 120 128 / 0.16);
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.85),
+    inset 0 -1px 0.5px rgb(255 255 255 / 0.35),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.35),
+    inset 0 -6px 10px -8px rgb(15 23 42 / 0.18),
+    0 2px 8px -2px rgb(15 23 42 / 0.16);
+}
+.dock-sample[data-look='now'] .dock-cam-fill,
+.dock-sample[data-look='now-clear'] .dock-cam-fill {
+  background: linear-gradient(180deg, #4a4d58 0%, #32343c 55%, #2a2c33 100%);
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.28),
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    inset 0 -6px 8px -6px rgb(0 0 0 / 0.35);
+}
+.dock-sample[data-look='old'] .dock-cam-fill,
+.dock-sample[data-look='old-clear'] .dock-cam-fill {
+  background: #020617;
+  box-shadow: none;
+}
+.dock-sample-stage {
+  background:
+    linear-gradient(100deg, #2f6bff 0 22%, #f2c200 22% 46%, #ff5a45 46% 68%, #f6f3ee 68% 100%);
 }
 
 /* Más contraste (ajuste de accesibilidad): cristal más denso y filo visible; el contenido de detrás deja de competir. */
