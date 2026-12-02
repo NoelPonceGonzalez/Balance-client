@@ -16,7 +16,7 @@
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",
     "clsx": "^2.1.1",
-    "jspdf": "^3.0.4",
+    "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
