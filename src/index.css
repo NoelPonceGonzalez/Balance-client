@@ -379,7 +379,7 @@ html.dark .quiet-bone {
    ========================================================================== */
 :root {
   --glass-tint: 225 228 235;            /* velo del interior (RGB): gris azulado muy claro */
-  --glass-opacity: 0.38;                /* cantidad de velo. Menos = más transparente */
+  --glass-opacity: 0.2;                 /* cantidad de velo. Menos = más transparente (barras de pestañas: ≈ 0,16–0,2) */
   --glass-blur: 3px;                    /* desenfoque dentro de la lente (Chromium): poco, la lente hace el resto */
   --glass-saturation: 112%;
   --glass-brightness: 1;
@@ -391,7 +391,7 @@ html.dark .quiet-bone {
   /* Halo medido en la referencia: ≈ 8 % de negro junto al canto, se pierde en ≈ 14 px; línea de contacto fina. */
   --glass-shadow: 0 2px 22px rgb(15 23 42 / 0.17), 0 0 1.5px rgb(15 23 42 / 0.2);
   /* Sin refracción (Safari, Firefox): un punto más de velo y de desenfoque, pero el fondo se sigue leyendo. */
-  --glass-fallback-opacity: 0.4;
+  --glass-fallback-opacity: 0.24;
   --glass-fallback-blur: 3px;
 }
 
