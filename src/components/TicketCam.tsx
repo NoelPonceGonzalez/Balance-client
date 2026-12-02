@@ -15,6 +15,7 @@ import { classifyLine, fold, groupForKind, isCashName, looksLikeWallet, paintLin
 import { cachedWallets, loadWallets, type WalletAccount } from '@/lib/wallet-accounts';
 import { buildCapturePlan, otherAccount, readAmount, sortCapture, tickerOf, arrivalOf, type BookHolding, type ImportBody, type RecentMove } from '@/lib/wallet-import-plan';
 import { PLATFORMS, type PlatformPreset } from '@/lib/platforms';
+import { readTicketText, ticketCheck, ticketDraft, type TicketRead } from '@/lib/ticket-read';
 import { flowIn, flowOut } from '@/lib/flow';
 import { cn } from '@/lib/utils';
 import type { PlanRow } from '@/lib/types';
@@ -577,6 +578,8 @@ export function TicketCam({
   const [cameraError, setCameraError] = useState('');
   const [cameraTry, setCameraTry] = useState(0);
   const [lines, setLines] = useState<TicketLine[]>([{ key: '1', name: '', amount: '' }]);
+  // 5.E (B.2): lo que el OCR leyó del tique, para proponer líneas y enseñar si cuadran con el total.
+  const [ticketRead, setTicketRead] = useState<TicketRead | null>(null);
   const [walletLines, setWalletLines] = useState<WalletLine[]>([]);
   const [editKey, setEditKey] = useState<string | null>(null);
   const draftNew = useRef(false);
@@ -777,6 +780,7 @@ export function TicketCam({
     let last = -1;
     setReading(true);
     setShot(null);
+    setTicketRead(null);
     setError('');
     setReadStep({ phase: engineReady.current ? 'photo' : 'engine', progress: null });
     stepSink.current = (message) => {
@@ -815,6 +819,13 @@ export function TicketCam({
           showRead(read, useColor ? colored.tones : []);
         } else {
           setShot('tique');
+          const ticket = readTicketText(text);
+          setTicketRead(ticket);
+          const draft = ticketDraft(ticket);
+          // Solo propone si el usuario aún no ha escrito nada: nunca pisa lo escrito.
+          if (draft.lines.length) {
+            setLines((rows) => (rows.some((row) => row.name.trim() || row.amount.trim()) ? rows : draft.lines.map((line, index) => ({ key: `ocr-${index}`, name: line.name, amount: line.amount.toFixed(2).replace('.', ',') }))));
+          }
         }
       } catch {
         if (!cancel) {
@@ -1596,6 +1607,18 @@ export function TicketCam({
                 </button>
                 <p className="text-[13px] font-semibold text-slate-500">Total {euros(lines.reduce((sum, line) => sum + (Number.isFinite(readAmount(line.amount)) ? Math.max(0, readAmount(line.amount)) : 0), 0))}</p>
               </div>
+              {ticketRead && ticketRead.total != null && (() => {
+                const check = ticketCheck(ticketRead, lines.reduce((sum, line) => sum + (Number.isFinite(readAmount(line.amount)) ? Math.max(0, readAmount(line.amount)) : 0), 0));
+                const off = check.difference != null && Math.abs(check.difference) >= 0.01;
+                return (
+                  <p className={cn('mt-1 text-[12px] font-medium', off ? 'text-amber-600' : 'text-slate-500')}>
+                    {off
+                      ? `El tique dice ${euros(check.total || 0)}; lo escrito suma ${euros(check.written)} (diferencia ${euros(check.difference || 0)}). Revisa las líneas: se guarda lo escrito.`
+                      : `Cuadra con el total del tique (${euros(check.total || 0)}).`}
+                    {ticketRead.unreadable > 0 ? ` ${ticketRead.unreadable} línea${ticketRead.unreadable === 1 ? '' : 's'} sin leer bien.` : ''}
+                  </p>
+                );
+              })()}
               <div className="mt-4">
                 <p className="text-[13px] font-medium text-slate-500">Dónde va</p>
                 <div className="mt-2 flex flex-wrap gap-2">

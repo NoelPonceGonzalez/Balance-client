@@ -24,6 +24,7 @@ import { flowIn, flowOut } from '@/lib/flow';
 import { captureFlip } from '@/lib/flip';
 import { cn, docId } from '@/lib/utils';
 import type { AccountRow, HoldingRow, MovementRow } from '@/lib/types';
+import { csvSafe } from '@/lib/csv-read';
 
 interface Draft {
   type: string;
@@ -327,7 +328,7 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
   const exportCsv = () => {
     // 5.H: «periodo» al final (columna nueva, las de antes no cambian de sitio). La fecha sigue siendo la contable.
     const header = ['fecha', 'tipo', 'importe', 'moneda', 'categoria', 'descripcion', 'cuenta', 'destino', 'periodo'];
-    const lines = sorted.map((row) => [row.date, kindOf(row), String(row.amount), row.currency, row.category, faces.get(docId(row))?.title || row.description, nameOf(row.accountId), nameOf(row.counterAccountId), (() => { const span = readPeriod(row.period); return span ? `${span.from}/${span.to}` : ''; })()].map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(';'));
+    const lines = sorted.map((row) => [row.date, kindOf(row), String(row.amount), row.currency, row.category, faces.get(docId(row))?.title || row.description, nameOf(row.accountId), nameOf(row.counterAccountId), (() => { const span = readPeriod(row.period); return span ? `${span.from}/${span.to}` : ''; })()].map((cell) => `"${csvSafe(String(cell ?? '')).replaceAll('"', '""')}"`).join(';'));
     const blob = new Blob(['\uFEFF', [header.join(';'), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

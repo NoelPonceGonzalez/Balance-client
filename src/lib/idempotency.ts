@@ -50,6 +50,9 @@ const IDEMPOTENT_WRITES: [string, RegExp][] = [
   ['PATCH', /^\/api\/finance\/budgets\/[a-f0-9]{24}$/i],
   // 5.D: datos de un objetivo (tipo, estado, prioridad, meses del fondo).
   ['PATCH', /^\/api\/planning\/goals\/[a-f0-9]{24}$/i],
+  // 5.E: lote de importación (atómico) y deshacerlo.
+  ['POST', /^\/api\/imports$/],
+  ['DELETE', /^\/api\/imports\/[a-f0-9]{24}$/i],
 ];
 
 export function idempotentWrite(method: string, path: string): boolean {
