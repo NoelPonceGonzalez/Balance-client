@@ -378,20 +378,21 @@ html.dark .quiet-bone {
    Iconos y texto van en otra capa por encima, siempre nítidos: ningún filtro los toca.
    ========================================================================== */
 :root {
-  --glass-tint: 206 206 208;            /* velo del interior (RGB). Referencia: gris ≈ 206 */
-  --glass-opacity: 0.45;                /* cantidad de velo. Referencia: ≈ 0,45–0,5. Menos = más transparente */
-  --glass-blur: 6px;                    /* desenfoque dentro de la lente (Chromium) */
+  --glass-tint: 225 228 235;            /* velo del interior (RGB): gris azulado muy claro */
+  --glass-opacity: 0.38;                /* cantidad de velo. Menos = más transparente */
+  --glass-blur: 3px;                    /* desenfoque dentro de la lente (Chromium): poco, la lente hace el resto */
   --glass-saturation: 112%;
   --glass-brightness: 1;
   --glass-border-opacity: 0.8;
   --glass-highlight-opacity: 1;
-  --glass-refraction-strength: 16;      /* px que se curva el fondo en el canto */
+  --glass-refraction-strength: 22;      /* px que se curva el fondo en el canto */
+  --glass-lens-width: 0.34;             /* franja de la lente (fracción del alto) que curva el fondo */
   --glass-dispersion: 0;                /* irisación: retirada (triplicaba el coste de la lente; 0,05 la recupera) */
   /* Halo medido en la referencia: ≈ 8 % de negro junto al canto, se pierde en ≈ 14 px; línea de contacto fina. */
   --glass-shadow: 0 2px 22px rgb(15 23 42 / 0.17), 0 0 1.5px rgb(15 23 42 / 0.2);
-  /* Sin refracción (Safari, Firefox): el mismo velo; el desenfoque, un punto mayor. */
-  --glass-fallback-opacity: 0.45;
-  --glass-fallback-blur: 7px;
+  /* Sin refracción (Safari, Firefox): un punto más de velo y de desenfoque, pero el fondo se sigue leyendo. */
+  --glass-fallback-opacity: 0.4;
+  --glass-fallback-blur: 3px;
 }
 
 html.dark {
@@ -412,9 +413,12 @@ html.dark {
   -webkit-backdrop-filter: blur(var(--glass-fallback-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
   backdrop-filter: blur(var(--glass-fallback-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
   box-shadow:
-    /* canto: en los extremos de la cápsula la luz entra un poco más (en la referencia el hilo se ensancha ahí) */
-    inset 2.5px 0 2.5px -1.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.7)),
-    inset -2.5px 0 2.5px -1.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.7)),
+    /* canto: hilo de luz continuo */
+    inset 0 0 0 1px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.55)),
+    /* grosor: el labio inferior recoge la luz (en la referencia el borde de abajo se aclara) y el superior un poco */
+    inset 0 -3px 4px -2px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.55)),
+    inset 0 2px 3px -2px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.5)),
+    inset 0 0 10px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.12)),
     var(--glass-shadow);
   transition: box-shadow 0.15s ease;
 }

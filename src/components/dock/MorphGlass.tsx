@@ -41,7 +41,7 @@ const SHADOW_BOTTOM = 56;
  */
 const FADE = 8;
 
-type Optics = { strength: number; blur: number; dispersion: number };
+type Optics = { strength: number; blur: number; dispersion: number; width: number };
 
 const num = (style: CSSStyleDeclaration, name: string, fallback: number) => {
   const value = parseFloat(style.getPropertyValue(name));
@@ -49,11 +49,11 @@ const num = (style: CSSStyleDeclaration, name: string, fallback: number) => {
 };
 
 /** Mapas fijos: la cápsula entera de ancho W (base) y el círculo cuya mitad derecha sigue al canto derecho. */
-function capsuleMaps(W: number, h: number) {
+function capsuleMaps(W: number, h: number, width: number) {
   const r = Math.floor(h / 2);
-  // Franja de la lente: 30 % del alto (antes 42 %: el fondo se movía hasta casi el centro y los textos de detrás se
-  // veían dobles). La curvatura queda junto al canto, como en la referencia.
-  const bezel = Math.max(6, Math.round(h * 0.3));
+  // Franja de la lente (fracción del alto, --glass-lens-width). Antes era fija en 42 %: el fondo se movía hasta casi
+  // el centro y los textos de detrás se veían dobles. En la referencia la curvatura queda junto al canto.
+  const bezel = Math.max(6, Math.round(h * width));
   return { cap: displacementMap(h, h, r, bezel), full: displacementMap(W, h, r, bezel) };
 }
 
@@ -65,8 +65,13 @@ function useOptics(probe: RefObject<HTMLElement | null>): Optics | null {
     if (!canRefract || !host) return;
     const read = () => {
       const style = getComputedStyle(host);
-      const next = { strength: num(style, '--glass-refraction-strength', 14), blur: num(style, '--glass-blur', 16), dispersion: num(style, '--glass-dispersion', 0) };
-      setOptics((prev) => (prev && prev.strength === next.strength && prev.blur === next.blur && prev.dispersion === next.dispersion ? prev : next));
+      const next = {
+        strength: num(style, '--glass-refraction-strength', 14),
+        blur: num(style, '--glass-blur', 16),
+        dispersion: num(style, '--glass-dispersion', 0),
+        width: num(style, '--glass-lens-width', 0.3),
+      };
+      setOptics((prev) => (prev && prev.strength === next.strength && prev.blur === next.blur && prev.dispersion === next.dispersion && prev.width === next.width ? prev : next));
     };
     read();
     const theme = new MutationObserver(read);
@@ -202,7 +207,7 @@ export const MorphGlass = memo(function MorphGlass({ span, height, pressed = fal
     };
   }, [handle, W, h, half, refract]);
 
-  const maps = refract ? capsuleMaps(W, h) : null;
+  const maps = refract ? capsuleMaps(W, h, refract.width) : null;
   const scale = (refract?.strength ?? 0) * 2;
   const edge = cn('liquid-glass absolute left-0 rounded-full', pressed && 'is-pressed');
 
