@@ -2,6 +2,7 @@ import type { Cell, Row, Sheet } from 'write-excel-file/browser';
 import { EFFECT, type IncomeKind, type TaxReport } from './tax-report';
 import { brandMarkPng } from './brand-mark';
 import { ABROAD_LIMIT, KEY_LABEL, taxCriteria, taxDuties } from './tax-guide';
+import { annualSummary, NORMATIVE_FLAGS, qualityReview, reportMeta } from './tax-review';
 
 const EUR = '#,##0.00 "€"';
 const EUR_SIGNED = '+#,##0.00 "€";-#,##0.00 "€";0.00 "€"';
@@ -405,8 +406,46 @@ function movesSheet(report: TaxReport): Sheet<Blob> {
   return { sheet: 'Movimientos', data, stickyRowsCount: 1, columns: [{ width: 12 }, { width: 10 }, { width: 16 }, { width: 13 }, { width: 34 }, { width: 14 }, { width: 10 }, { width: 18 }, { width: 18 }, { width: 14 }, { width: 30 }] };
 }
 
-export function taxWorkbookSheets(report: TaxReport, owner: string, mark: Blob | null = null): Sheet<Blob>[] {
-  return [summarySheet(report, owner, mark), gainsSheet(report), incomeSheet(report), yearEndSheet(report), rewrapSheet(report), buysSheet(report), movesSheet(report)].map((sheet) => ({ showGridLines: false, ...sheet }));
+/** 5.F: criterio, cobertura, limitaciones, revisión normativa, calidad, lotes de cada venta e inventario a 31/12. */
+function reviewSheet(report: TaxReport, generatedAt: Date): Sheet<Blob> {
+  const meta = reportMeta(report, generatedAt);
+  const summary = annualSummary(report);
+  const span = 6;
+  const data: Row[] = [
+    sectionTitle(`Revisión del ejercicio ${meta.year}`, span),
+    note(`Generado el ${meta.generatedAt.slice(0, 10)} · Moneda ${meta.currency}`, span),
+    note(`Criterio: ${meta.criterion}`, span),
+    note(`Cobertura: ${meta.coverage.disposals} transmisiones (${meta.coverage.priced} con precio), ${meta.coverage.incomes} grupos de rendimientos, ${meta.coverage.movements} apuntes del año.`, span),
+    [],
+    sectionTitle('Resultado separado', span),
+    header(['', 'Ganancias', 'Pérdidas', 'Neto', 'Pérdida aplazada', ''], [1, 2, 3, 4]),
+    line([text('Total'), money(summary.gains), money(summary.losses), money(summary.net, true, true), money(summary.deferred), null]),
+    line([text('Cripto'), money(summary.bySegment.crypto.gains), money(summary.bySegment.crypto.losses), null, null, null]),
+    line([text('Acciones y ETF'), money(summary.bySegment.securities.gains), money(summary.bySegment.securities.losses), null, null, null]),
+    line([text('Retenciones conocidas'), money(summary.withholding.known), null, null, null, text(`${summary.withholding.rowsWithData} de ${summary.withholding.rows} cobros la traen`, { textColor: MUTED })]),
+    [],
+    sectionTitle('Lotes de cada venta (FIFO)', span),
+    header(['Fecha venta', 'Activo', 'Lote comprado', 'Cantidad', 'Coste', ''], [3, 4]),
+    ...report.disposals.flatMap((item) => (item.lots || []).map((lot) => line([day(item.date), text(item.asset), day(lot.date), qty(lot.quantity), money(lot.cost), null]))),
+    [],
+    sectionTitle('Lotes abiertos a 31 de diciembre', span),
+    header(['Activo', 'Fecha de compra', 'Cantidad', 'Coste unitario', 'Coste', ''], [2, 3, 4]),
+    ...(report.openLots || []).map((lot) => line([text(lot.asset), day(lot.date), qty(lot.quantity), { value: lot.unitCost, type: Number, format: '#,##0.00######' }, money(lot.cost), null])),
+    [],
+    sectionTitle('Calidad de los datos', span),
+    ...(qualityReview(report).map((issue) => note(`• ${issue.level === 'blocker' ? 'Bloquea: ' : issue.level === 'review' ? 'Revisar: ' : ''}${issue.text}`, span, issue.level === 'info' ? MUTED : WARN))),
+    [],
+    sectionTitle('Limitaciones', span),
+    ...meta.limitations.map((item) => note(`• ${item}`, span)),
+    [],
+    sectionTitle('Pendiente de revisión normativa', span),
+    ...NORMATIVE_FLAGS.map((item) => note(`• ${item}`, span, WARN)),
+  ];
+  return { sheet: 'Revisión', data, columns: [{ width: 22 }, { width: 16 }, { width: 16 }, { width: 18 }, { width: 18 }, { width: 30 }] };
+}
+
+export function taxWorkbookSheets(report: TaxReport, owner: string, mark: Blob | null = null, generatedAt: Date = new Date()): Sheet<Blob>[] {
+  return [summarySheet(report, owner, mark), gainsSheet(report), incomeSheet(report), yearEndSheet(report), rewrapSheet(report), buysSheet(report), movesSheet(report), reviewSheet(report, generatedAt)].map((sheet) => ({ showGridLines: false, ...sheet }));
 }
 
 export async function downloadTaxWorkbook(report: TaxReport, owner: string): Promise<void> {

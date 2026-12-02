@@ -307,6 +307,8 @@ export interface MovementRow {
   period?: { kind: 'week' | 'month' | 'custom'; from: string; to: string } | null;
   /** 5.B.6: retención informativa de un dividendo. */
   withholding?: number | null;
+  /** MACROFASE 03 (2.1): significado financiero elegido por el usuario. */
+  flowKind?: string | null;
 }
 
 export interface PlanEvent {

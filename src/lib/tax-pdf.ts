@@ -1,6 +1,7 @@
 import type { jsPDF as JsPdf } from 'jspdf';
 import type { CellInput } from 'jspdf-autotable';
 import { ABROAD_LIMIT, KEY_LABEL, taxCriteria, taxDuties } from './tax-guide';
+import { NORMATIVE_FLAGS, qualityReview, reportMeta } from './tax-review';
 import { EFFECT, type IncomeKind, type TaxReport } from './tax-report';
 
 type Rgb = [number, number, number];
@@ -399,7 +400,15 @@ export async function buildTaxPdf(report: TaxReport, owner: string): Promise<JsP
 
   heading('Criterios del cálculo', '', 90);
   y += 6;
-  const notes = taxCriteria(report);
+  // 5.F: el informe exportado lleva fecha de generación, moneda, cobertura, limitaciones y lo que pide revisión normativa.
+  const meta = reportMeta(report);
+  const notes = [
+    ...taxCriteria(report),
+    `Generado el ${meta.generatedAt.slice(0, 10)}. Moneda: ${meta.currency}. Cobertura: ${meta.coverage.disposals} transmisiones (${meta.coverage.priced} con precio) y ${meta.coverage.incomes} grupos de rendimientos.`,
+    ...qualityReview(report).filter((issue) => issue.level !== 'info').map((issue) => `Calidad: ${issue.text}`),
+    ...meta.limitations.map((item) => `Limitación: ${item}`),
+    ...NORMATIVE_FLAGS.map((item) => `Revisión normativa: ${item}`),
+  ];
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   for (const note of notes) {

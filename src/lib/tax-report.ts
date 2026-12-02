@@ -30,6 +30,8 @@ export interface Disposal {
   deferred: number;
   platform: string;
   priced: boolean;
+  /** 5.F: lotes FIFO de los que sale (fecha de compra, unidades y coste). Informativo: no cambia el cálculo. */
+  lots?: { date: string; quantity: number; cost: number }[];
 }
 
 /** Base del ahorro tras compensar pérdidas del año y de los cuatro anteriores (art. 49 LIRPF). */
@@ -77,6 +79,9 @@ export interface Income {
   eur: number;
   platform: string;
   priced: boolean;
+  /** 5.F: retención conocida (en euros) de los cobros del grupo y cuántos la traen apuntada. */
+  withholding?: number;
+  withheldCount?: number;
 }
 
 export interface Acquisition {
@@ -128,6 +133,8 @@ export interface TaxReport {
   warnings: string[];
   compensation: Compensation;
   yearEnd: YearEnd;
+  /** 5.F: lotes FIFO abiertos a 31 de diciembre (inventario). Informativo. */
+  openLots?: { asset: string; date: string; quantity: number; unitCost: number; cost: number }[];
 }
 
 export interface TaxInput {
@@ -166,6 +173,8 @@ interface Reward {
   eur: number | null;
   kind: IncomeKind;
   crypto: boolean;
+  /** Retención conocida en euros (null si el apunte no la trae). */
+  withholding: number | null;
 }
 
 interface Lot {
@@ -332,6 +341,9 @@ function assetOf(holding: HoldingRow): string {
 }
 
 function incomeKind(row: MovementRow): IncomeKind {
+  // MACROFASE 03 (2.1): el significado elegido por el usuario manda sobre el texto (solo existe en apuntes nuevos).
+  if (row.flowKind === 'dividend') return 'Dividendos';
+  if (row.flowKind === 'interest') return 'Intereses';
   const text = `${row.category} ${row.description}`;
   if (/dividend/i.test(text)) return 'Dividendos';
   if (/staking/i.test(text)) return 'Staking';
@@ -406,11 +418,12 @@ export async function buildTaxReport(
       continue;
     }
 
-    if (row.type === 'reward' || (row.type === 'income' && /inter[eé]s|dividend|remunera/i.test(`${row.category} ${row.description}`))) {
+    if (row.type === 'reward' || (row.type === 'income' && (/inter[eé]s|dividend|remunera/i.test(`${row.category} ${row.description}`) || row.flowKind === 'dividend' || row.flowKind === 'interest'))) {
       const asset = holding ? assetOf(holding) : row.currency.toUpperCase();
       const crypto = holding ? holding.assetClass === 'crypto' : row.currency !== 'EUR';
       const amount = holding ? Math.abs(row.quantity ?? row.amount) : Math.abs(row.amount);
-      rewards.push({ row, date: row.date, time, platform, asset, units: amount, eur: money == null ? null : Math.abs(money), kind: incomeKind(row), crypto });
+      const withheld = row.withholding != null && row.withholding > 0 ? (row.currency === 'EUR' ? row.withholding : row.eurPerUnit && row.eurPerUnit > 0 ? row.withholding * row.eurPerUnit : null) : null;
+      rewards.push({ row, date: row.date, time, platform, asset, units: amount, eur: money == null ? null : Math.abs(money), kind: incomeKind(row), crypto, withholding: withheld });
       effects.set(id, EFFECT.income);
       continue;
     }
@@ -653,6 +666,7 @@ export async function buildTaxReport(
       gain: round(proceeds) - round(taken.cost),
       firstBuy: taken.first,
       lastBuy: taken.last,
+      lots: taken.pieces.map((piece) => ({ date: piece.date, quantity: piece.quantity, cost: round(piece.quantity * piece.unitCost) })),
       uncovered: taken.uncovered,
       received,
       key,
@@ -684,7 +698,14 @@ export async function buildTaxReport(
     ...buys.map((buy) => ({ at: `${buy.date} ${buy.time}`, buy })),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
+  // 5.F: inventario de lotes a 31 de diciembre (los eventos siguen hasta el corte de la regla de recompra).
+  let openLots: TaxReport['openLots'] | null = null;
+  const snapshotLots = (): NonNullable<TaxReport['openLots']> => [...lots.entries()]
+    .flatMap(([asset, list]) => list.filter((lot) => lot.quantity > DUST).map((lot) => ({ asset, date: lot.date, quantity: lot.quantity, unitCost: lot.unitCost, cost: round(lot.quantity * lot.unitCost) })))
+    .sort((a, b) => a.asset.localeCompare(b.asset) || a.date.localeCompare(b.date));
+
   for (const event of events) {
+    if (!openLots && event.at.slice(0, 10) > end) openLots = snapshotLots();
     if ('buy' in event) {
       const { buy } = event;
       addLot(buy.asset, buy.date, buy.quantity, buy.cost);
@@ -706,9 +727,13 @@ export async function buildTaxReport(
       }
       if (!inYear(reward.date)) continue;
       const key = `${reward.date.slice(0, 7)}|${reward.kind}|${reward.asset}|${reward.platform}`;
-      const bucket = incomeMap.get(key) || { month: reward.date.slice(0, 7), kind: reward.kind, asset: reward.asset, quantity: 0, count: 0, eur: 0, platform: reward.platform, priced: true };
+      const bucket = incomeMap.get(key) || { month: reward.date.slice(0, 7), kind: reward.kind, asset: reward.asset, quantity: 0, count: 0, eur: 0, platform: reward.platform, priced: true, withholding: 0, withheldCount: 0 };
       bucket.quantity += reward.crypto ? reward.units : 0;
       bucket.count += 1;
+      if (reward.withholding != null) {
+        bucket.withholding = round((bucket.withholding ?? 0) + reward.withholding);
+        bucket.withheldCount = (bucket.withheldCount ?? 0) + 1;
+      }
       bucket.eur += eur ?? 0;
       bucket.priced = bucket.priced && eur != null;
       incomeMap.set(key, bucket);
@@ -759,6 +784,8 @@ export async function buildTaxReport(
       dispose(trade, leg, value ?? 0, 'Comisión', 'Pago de la comisión', value != null, 'B');
     }
   }
+
+  if (!openLots) openLots = snapshotLots();
 
   const lines: LedgerLine[] = rows
     .filter(({ row }) => inYear(row.date))
@@ -877,5 +904,6 @@ export async function buildTaxReport(
     warnings,
     compensation,
     yearEnd,
+    openLots,
   };
 }

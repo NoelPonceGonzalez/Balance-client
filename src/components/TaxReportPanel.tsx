@@ -9,9 +9,10 @@ import { glide, quickOut, softSpring } from '@/lib/motion';
 import type { TaxHolding, TaxReport } from '@/lib/tax-report';
 import type { AccountRow, MovementRow } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { qualityReview } from '@/lib/tax-review';
 
 type Stage = 'idle' | 'working' | 'ready' | 'error';
-type Format = 'pdf' | 'excel';
+type Format = 'pdf' | 'excel' | 'csv';
 
 const STEPS = [
   'Leyendo tus movimientos',
@@ -100,6 +101,15 @@ export function TaxReportPanel({ years, initialYear }: { years: number[]; initia
       if (format === 'pdf') {
         const { downloadTaxPdf } = await import('@/lib/tax-pdf');
         await downloadTaxPdf(ready.report, ready.owner);
+      } else if (format === 'csv') {
+        // 5.F: CSV con metadatos (ejercicio, fecha, moneda, cobertura, criterio, limitaciones) y celdas protegidas.
+        const { taxCsv } = await import('@/lib/tax-review');
+        const url = URL.createObjectURL(new Blob([taxCsv(ready.report)], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `Balance-Renta-${ready.report.year}.csv`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       } else {
         const { downloadTaxWorkbook } = await import('@/lib/tax-sheet');
         await downloadTaxWorkbook(ready.report, ready.owner);
@@ -236,6 +246,7 @@ function ReadyView({ ready, year, saving, saved, error, onDownload, onReset }: {
   onReset: () => void;
 }) {
   const { report } = ready;
+  const blockers = qualityReview(report).filter((issue) => issue.level === 'blocker');
   const kinds = (list: string[]) => report.incomes.filter((item) => list.includes(item.kind));
   const capital = kinds(['Intereses', 'Staking', 'Dividendos']);
   const rewards = kinds(['Recompensas']);
@@ -347,6 +358,11 @@ function ReadyView({ ready, year, saving, saved, error, onDownload, onReset }: {
           <span>Revisados y fuera de la declaración: {outside.join(' y ')}.</span>
         </motion.p>
       )}
+      {blockers.length > 0 && (
+        <p className="mt-3 rounded-2xl bg-rose-50 px-3 py-2 text-[12.5px] font-medium leading-snug text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+          {blockers.map((issue) => issue.text).join(' ')}
+        </p>
+      )}
       {report.warnings.length > 0 && (
         <p className="mt-3 rounded-2xl bg-amber-50 px-3 py-2 text-[12.5px] font-medium leading-snug text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
           {report.warnings.length === 1 ? 'Hay 1 punto' : `Hay ${report.warnings.length} puntos`} para revisar con tu asesor. Están marcados en el informe.
@@ -357,6 +373,7 @@ function ReadyView({ ready, year, saving, saved, error, onDownload, onReset }: {
         {([
           { format: 'pdf' as const, title: 'PDF para tu asesor', note: 'Lo que va a la Renta, listo para enviar', Icon: FileText, primary: true },
           { format: 'excel' as const, title: 'Excel con todo el detalle', note: 'Cada operación, compra y movimiento', Icon: FileSpreadsheet, primary: false },
+          { format: 'csv' as const, title: 'CSV para revisar', note: 'Ventas con sus lotes, rendimientos y retenciones', Icon: FileSpreadsheet, primary: false },
         ]).map(({ format, title, note, Icon, primary }) => {
           const done = saved.includes(format);
           const busy = saving === format;
@@ -385,7 +402,7 @@ function ReadyView({ ready, year, saving, saved, error, onDownload, onReset }: {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[14px] font-semibold">{title}</span>
-                <span className={cn('block truncate text-[12px] font-medium', primary ? 'opacity-60' : 'text-slate-500 dark:text-slate-400')}>{done ? `Descargado · Balance-Renta-${year}.${format === 'pdf' ? 'pdf' : 'xlsx'}` : busy ? 'Preparando…' : note}</span>
+                <span className={cn('block truncate text-[12px] font-medium', primary ? 'opacity-60' : 'text-slate-500 dark:text-slate-400')}>{done ? `Descargado · Balance-Renta-${year}.${format === 'pdf' ? 'pdf' : format === 'csv' ? 'csv' : 'xlsx'}` : busy ? 'Preparando…' : note}</span>
               </span>
               <Download className={cn('size-4 shrink-0', primary ? 'opacity-60' : 'text-slate-400')} />
             </motion.button>
