@@ -38,11 +38,13 @@ export const NAV_SECONDS = 0.5;
  * 0 · 0,03 · 0,11 · 0,22 · 0,35 · 0,48 · 0,59 · 0,69 · 0,79 · 0,87 · 0,94 · 1 (0,37 s; arranque suave) y al expandir
  * dura 0,40 s. El muelle anterior (130/22,4) arrancaba de golpe (6 % en el primer fotograma, 18 % en el segundo) y
  * tardaba ~0,58 s en asentarse; el de antes (230/30), que se veía brusco, 9 % y 27 %.
- * Ahora: muelle crítico (ω = 20 rad/s) con arranque suave de 50 ms (`lead`): 3 % en el primer fotograma, como la
- * referencia; 90 % a 0,27 s, 98 % a 0,37 s y 99 % a 0,42 s, sin rebote. Para ir más lento o más rápido basta escalar
- * `stiffness` (∝ 1/t²) y `damping` (∝ 1/t) juntos.
+ * M03.5: muelle crítico (ω = 20 rad/s) con arranque suave de 50 ms (`lead`): 99 % a 0,42 s, sin rebote.
+ * 2026-12-02 (petición del propietario: «no hace falta que sea tan rápida, que siempre tenga su tiempo»): la misma
+ * curva, un 20 % más pausada (ω = 16,67 rad/s, `lead` 60 ms): 90 % a 0,32 s y 99 % a 0,50 s. Para ir más lento o más
+ * rápido basta escalar `stiffness` (∝ 1/t²), `damping` (∝ 1/t) y `lead` (∝ t) juntos.
  */
-export const MORPH_SPRING = { stiffness: 400, damping: 40, mass: 1, lead: 0.05, restDelta: 0.0005, restSpeed: 0.002 };
+export const MORPH_PACE = 1.2;
+export const MORPH_SPRING = { stiffness: 400 / (MORPH_PACE * MORPH_PACE), damping: 40 / MORPH_PACE, mass: 1, lead: 0.05 * MORPH_PACE, restDelta: 0.0005, restSpeed: 0.002 };
 /** Muestras del progreso de la referencia al compactar, cada 1/30 s (para las pruebas; no las usa la animación). */
 export const REFERENCE_COLLAPSE = [0, 0.031, 0.108, 0.215, 0.346, 0.481, 0.588, 0.688, 0.785, 0.869, 0.942, 1];
 /** Pulsación física (la del dock aprobado). */

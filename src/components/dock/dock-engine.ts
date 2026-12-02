@@ -9,8 +9,14 @@
  *   3. se lanzan Web Animations (`element.animate`) con esos fotogramas e interpolación lineal.
  * El navegador anima `transform` y `opacity` en el compositor (Core Animation en iOS): siguen a la frecuencia de la
  * pantalla aunque el hilo principal esté ocupado con el scroll o con React, y no les afecta el límite de
- * requestAnimationFrame. Interrumpir (invertir a mitad) relanza desde la posición y velocidad reales del muelle
- * con el reloj de la animación alineado al de la simulación: sin saltos ni pérdida de velocidad.
+ * requestAnimationFrame. Interrumpir (invertir a mitad) relanza desde la posición y velocidad reales del muelle.
+ *
+ * RELOJ (2026-12-02). La animación empieza cuando el navegador pinta su primer fotograma, no cuando se calculó. Antes
+ * se le ponía como inicio el instante del cálculo: en un móvil lento, o con la pantalla ocupada (cambio de pestaña),
+ * el primer fotograma llegaba 100–200 ms tarde y la animación aparecía ya empezada: se saltaba el arranque y una
+ * parte del recorrido, y por eso unas veces parecía rapidísima y otras iba a trompicones. Ahora siempre se ve entera,
+ * con su duración, y es el reloj del muelle el que se retrasa hasta el inicio real (`Spring.shift`), para que una
+ * interrupción posterior siga saliendo de donde de verdad está el dock.
  */
 
 export interface SpringConf {
@@ -71,14 +77,31 @@ export class Spring {
     return this.resting;
   }
 
-  /** Error admitido al interpolar en línea recta entre fotogramas clave (unidades del muelle). */
+  /**
+   * Error admitido al interpolar en línea recta entre fotogramas clave (unidades del muelle). 2026-12-02: de 2 a 5
+   * veces `restDelta` (≤ 0,75 px en el recorrido más largo, invisible en movimiento): 19 claves por elemento en vez
+   * de 33, y preparar la animación cuesta la mitad en un móvil lento (el dock arranca antes).
+   */
   get tolerance(): number {
-    return (this.conf.restDelta ?? 0.001) * 2;
+    return (this.conf.restDelta ?? 0.001) * 5;
   }
 
-  /** Nuevo objetivo desde el estado real en `now`. `jump`: sin animación (movimiento reducido). */
-  retarget(target: number, now: number, jump = false) {
-    const { x, v, g } = this.state(now);
+  /** Inicio de la trayectoria actual (ms). */
+  get startedAt(): number {
+    return this.t0;
+  }
+
+  /** Retrasa el reloj de la trayectoria: la animación que la muestra empezó `ms` después de calcularse. */
+  shift(ms: number) {
+    if (this.xs && ms > 0) this.t0 += ms;
+  }
+
+  /**
+   * Nuevo objetivo desde el estado real en `now`. `jump`: sin animación (movimiento reducido). `stateAt`: instante
+   * del que se toma el estado de partida, si no es `now` (una trayectoria cuya animación aún no ha llegado a verse).
+   */
+  retarget(target: number, now: number, jump = false, stateAt = now) {
+    const { x, v, g } = this.state(stateAt);
     this.resting = target;
     if (jump || (Math.abs(x - target) < 1e-6 && Math.abs(v) < 1e-9 && Math.abs(g - target) < 1e-6)) {
       this.xs = null;
@@ -132,14 +155,13 @@ interface LiveTrack extends Track {
 }
 
 const sameAll = (list: string[]) => list.every((item) => item === list[0]);
-const timelineNow = () => {
-  const time = document.timeline?.currentTime;
-  return typeof time === 'number' ? time : null;
-};
 
 export class DockAnimator {
   private springs: Record<string, Spring> = {};
   private tracks = new Map<string, LiveTrack>();
+  /** Muelles cuya trayectoria aún no se ha visto empezar: nombre → plan que la lanzó (−1: todavía sin lanzar). */
+  private unseen = new Map<string, number>();
+  private planId = 0;
   /**
    * Se llama una vez por cada `plan()` con el instante de inicio y el de reposo (reloj de performance.now()), para lo
    * que no puede ir al compositor (refracción SVG). F.3.A: antes era un requestAnimationFrame durante todo el
@@ -173,7 +195,11 @@ export class DockAnimator {
   retarget(name: string, target: number, jump = false) {
     const spring = this.springs[name];
     if (!jump && spring.target === target) return false;
-    spring.retarget(target, performance.now(), jump);
+    const now = performance.now();
+    // Si su animación anterior no llegó a pintarse, el dock sigue donde estaba al lanzarla.
+    spring.retarget(target, now, jump, this.unseen.has(name) ? spring.startedAt : now);
+    if (jump) this.unseen.delete(name);
+    else this.unseen.set(name, -1);
     return true;
   }
 
@@ -189,7 +215,11 @@ export class DockAnimator {
     for (const name in this.springs) end = Math.max(end, this.springs[name].end());
     const horizon = Math.max(0, end - now);
     const affected = [...this.tracks.values()].filter((track) => !changed || !track.deps || track.deps.some((dep) => changed.includes(dep)));
+    const id = (this.planId += 1);
+    // Este plan se hace cargo de los muelles recién cambiados (y de todos los pendientes, si relanza todas las pistas).
+    for (const [name, owner] of this.unseen) if (owner === -1 || !changed) this.unseen.set(name, id);
     if (horizon < STEP) {
+      for (const [name, owner] of this.unseen) if (owner === id) this.unseen.delete(name);
       const v = this.values(end + 1);
       for (const track of affected) {
         track.anim?.cancel();
@@ -207,8 +237,8 @@ export class DockAnimator {
     const offsets = times.map((dt) => dt / horizon);
     const samples = times.map((dt) => this.values(now + dt));
     const last = samples[samples.length - 1];
-    // Mismo instante de inicio para todas: el reloj del documento comparte origen con performance.now().
-    const aligned = timelineNow() !== null;
+    // Todas se crean en la misma tarea: el navegador las arranca juntas, en el primer fotograma que las pinta.
+    let first: Animation | null = null;
     for (const track of affected) {
       track.anim?.cancel();
       track.anim = null;
@@ -231,13 +261,29 @@ export class DockAnimator {
         return frame;
       });
       const anim = el.animate(frames, { duration: horizon, easing: 'linear', fill: 'backwards' });
-      if (aligned) anim.startTime = now;
+      first ??= anim;
       track.anim = anim;
       anim.onfinish = () => {
         if (track.anim === anim) track.anim = null;
       };
     }
     this.onPlan?.(now, now + horizon);
+    if (!first) {
+      for (const [name, owner] of this.unseen) if (owner === id) this.unseen.delete(name);
+      return;
+    }
+    // Inicio real: el reloj de los muelles de este plan se retrasa lo que haya tardado el primer fotograma.
+    first.ready.then((anim) => {
+      const start = anim.startTime;
+      const delay = typeof start === 'number' ? start - now : 0;
+      let moved = false;
+      for (const [name, owner] of this.unseen) {
+        if (owner !== id) continue;
+        this.unseen.delete(name);
+        if (delay > 0) { this.springs[name].shift(delay); moved = true; }
+      }
+      if (moved && delay > 4 && id === this.planId) this.onPlan?.(now + delay, now + delay + horizon);
+    }).catch(() => { /* cancelada: otro plan la ha relevado y se hace cargo */ });
   }
 
   /** Instantes (ms desde `now`) de los fotogramas clave: siempre 0 y `horizon`; entre medias, los mínimos necesarios. */
