@@ -10,6 +10,7 @@ import { createIntent } from '@/lib/idempotency';
 import { formatEur } from '@/lib/format';
 import { cn, docId } from '@/lib/utils';
 import type { PlanRow, TripExpense, TripSplit } from '@/lib/types';
+import { tripStatus, type TripDebt, type TripTone } from '@/lib/trip-status';
 
 type PayStatus = 'preview' | 'pending' | 'awaiting_confirmation' | 'confirmed' | 'disputed';
 
@@ -34,6 +35,16 @@ interface ExpenseDraft {
   among: string[];
   counts: boolean;
 }
+
+function toneClass(tone: TripTone): string {
+  return tone === 'debt' ? 'text-[#ea3943]' : tone === 'credit' || tone === 'done' ? 'text-[#16c784]' : 'text-slate-400';
+}
+
+function debtText(debt: TripDebt): string {
+  return debt.direction === 'pay' ? `Pagas ${formatEur(debt.amount)} a ${debt.otherName}` : `${debt.otherName} te paga ${formatEur(debt.amount)}`;
+}
+
+const DEBT_STATE: Record<TripDebt['status'], string> = { open: '', reported: 'Indicado', confirmed: 'Confirmado', disputed: 'No recibido' };
 
 function phaseOf(plan: PlanRow): 'active' | 'settling' | 'done' {
   if (plan.tripStatus === 'settling' || plan.tripStatus === 'done') return plan.tripStatus;
@@ -105,16 +116,8 @@ function StandLine({ people, open, onToggle }: { people: TripSplit['people']; op
 export function TripFace({ plan, split, onMenu, userId = '' }: { plan: PlanRow; split?: TripSplit; onMenu: (rect: DOMRect) => void; userId?: string }) {
   const people = split?.people || [];
   const phase = phaseOf(plan);
-  const mine = people.find((person) => person.id === userId);
-  const line = phase === 'settling'
-    ? 'En liquidación'
-    : phase === 'done'
-      ? 'Completado'
-      : !mine || Math.abs(mine.net) < 0.005
-        ? 'En paz'
-        : mine.net > 0
-          ? `Te deben ${formatEur(mine.net)}`
-          : `Debes ${formatEur(-mine.net)}`;
+  // F.4.A: quién debe a quién, con los importes que ya calcula el servidor (no se recalcula aquí).
+  const status = tripStatus(plan, split, userId);
   return (
     <>
       <span className="flex items-start justify-between gap-2">
@@ -144,7 +147,8 @@ export function TripFace({ plan, split, onMenu, userId = '' }: { plan: PlanRow; 
           <span key={person.id} className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white dark:ring-slate-900" style={{ left: `${x}%`, background: person.color }} />
         ))}
       </span>
-      <span className={cn('mt-2 block text-[11px] font-semibold', phase === 'done' ? 'text-[#16c784]' : mine && mine.net < -0.005 ? 'text-[#ea3943]' : mine && mine.net > 0.005 ? 'text-[#16c784]' : 'text-slate-400')}>{line}</span>
+      <span className={cn('mt-2 block truncate text-[11px] font-semibold', toneClass(status.tone))}>{status.line}</span>
+      {status.extra.length > 0 && <span className="mt-0.5 block truncate text-[11px] font-medium text-slate-500">{status.extra.join(' · ')}</span>}
     </>
   );
 }
@@ -186,6 +190,8 @@ export function TripPlan({
   const [banks, setBanks] = useState<{ id: string; name: string }[]>([]);
   const [ticketBank, setTicketBank] = useState<Record<string, string>>({});
   const mineTickets = expenses.filter((expense) => expense.charge === 'pending' && String(expense.paidBy) === userId);
+  const me = people.find((person) => person.id === userId);
+  const myStatus = tripStatus(plan, split, userId);
 
   useEffect(() => {
     if (mineTickets.length === 0) return undefined;
@@ -427,6 +433,36 @@ export function TripPlan({
           <span>Recibe</span>
         </p>
       </div>
+
+      {/* F.4.A: tu situación en el reparto, sin entrar en cada persona. Gastado (te toca), adelantado (has pagado) y
+          deuda (lo pendiente) por separado; son los importes del servidor y no mueven dinero. */}
+      <section aria-label="Tu situación" className="rounded-2xl border border-slate-200/80 bg-white/70 px-3 py-3 dark:border-white/10 dark:bg-black/20">
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            { label: 'Total compartido', value: split?.totalSpent || 0 },
+            { label: 'Has adelantado', value: me?.spent || 0 },
+            { label: 'Te toca', value: me?.share || 0 },
+          ].map((item) => (
+            <p key={item.label} className="min-w-0">
+              <span className="block truncate text-[11px] font-semibold text-slate-400">{item.label}</span>
+              <span className="mt-0.5 block truncate text-[15px] font-semibold tabular-nums text-slate-900 dark:text-white">{formatEur(item.value)}</span>
+            </p>
+          ))}
+        </div>
+        {(me?.contributed || 0) > 0 && <p className="mt-2 text-[11px] font-medium text-slate-400">Has aportado {formatEur(me?.contributed || 0)} al bote</p>}
+        <p className={cn('mt-3 text-sm font-semibold', toneClass(myStatus.tone))}>{myStatus.line}</p>
+        {myStatus.debts.length > 0 && (
+          <ul className="mt-1.5 space-y-1">
+            {myStatus.debts.map((debt) => (
+              <li key={`${debt.direction}-${debt.otherId}`} className="flex items-baseline justify-between gap-3 text-[12px] font-medium text-slate-600 dark:text-slate-300">
+                <span className="min-w-0 truncate">{debtText(debt)}</span>
+                {DEBT_STATE[debt.status] && <span className={cn('shrink-0 text-[11px] font-semibold', debt.status === 'confirmed' ? 'text-[#16c784]' : debt.status === 'disputed' ? 'text-[#ea3943]' : 'text-slate-400')}>{DEBT_STATE[debt.status]}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {myStatus.extra.length > 0 && <p className="mt-2 text-[11px] font-medium text-slate-500">{myStatus.extra.join(' · ')}</p>}
+      </section>
 
       <section>
         <div className="mb-2 flex items-baseline justify-between px-1">
