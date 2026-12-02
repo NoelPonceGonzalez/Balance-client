@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useEscapeLayer } from '@/lib/sheet';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bell } from 'lucide-react';
+import { ArrowLeftRight, Bell, BellRing, Briefcase, CalendarClock, ChevronDown, ChevronRight, Newspaper, TrendingDown, TrendingUp, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { activatePush } from '@/lib/device';
-import { formatAgo } from '@/lib/format';
+import { formatAgo, formatPct } from '@/lib/format';
+import { groupNotices, noticeView, type NoticeView } from '@/lib/notification-view';
 import { skinArt, skinArtSteam } from '@/lib/skin-art';
 import { cn } from '@/lib/utils';
 import type { AppNotification } from '@/lib/types';
@@ -24,17 +25,47 @@ function prefersStill() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function noticeKind(item: AppNotification): string {
-  const key = item.quoteKey || '';
-  if (key.startsWith('event:')) return 'Bolsa';
-  if (key.startsWith('move:')) return 'Activo';
-  if (key.startsWith('skin:')) return 'Skin';
-  if (key.startsWith('tracked:')) return 'Anuncio';
-  if (key.startsWith('plan-due:') || key.startsWith('plan-auto:') || key.startsWith('plan-inv:')) return 'Plan';
-  if (key.startsWith('listing:')) return 'Oferta';
-  if (key.startsWith('reparto:') || key.startsWith('trip-remind:')) return 'Reparto';
-  if (item.direction === 'due') return 'Plan';
-  return 'Mercado';
+/** F.4.C: icono por categoría. Solo presentación; la categoría sale de lo que el motor ya guarda. */
+function NoticeIcon({ view }: { view: NoticeView }) {
+  const Icon = view.category === 'market'
+    ? (view.detail === 'Bolsa' ? Newspaper : view.tone === 'down' ? TrendingDown : TrendingUp)
+    : view.category === 'investment'
+      ? Briefcase
+      : view.category === 'personal'
+        ? BellRing
+        : view.category === 'plan'
+          ? CalendarClock
+          : view.category === 'shared'
+            ? Users
+            : ArrowLeftRight;
+  return (
+    <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+      <Icon size={18} />
+    </span>
+  );
+}
+
+function NoticeBody({ item, view }: { item: AppNotification; view: NoticeView }) {
+  const showPct = view.tone !== 'neutral' && item.changePct != null && Number.isFinite(item.changePct);
+  return (
+    <span className="block min-w-0 flex-1">
+      <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
+        {!item.read && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-900 dark:bg-white" />}
+        <span className="truncate">{view.label}{view.detail ? ` · ${view.detail}` : ''}</span>
+        <span className="ml-auto shrink-0 tabular-nums">{formatAgo(item.createdAt)}</span>
+      </span>
+      <span className="mt-0.5 flex items-start gap-2">
+        <span className={cn('min-w-0 flex-1 text-sm leading-snug', item.read ? 'font-semibold text-slate-700 dark:text-slate-300' : 'font-bold text-slate-900 dark:text-white')}>{item.title}</span>
+        {showPct && (
+          <span className={cn('shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-black tabular-nums', view.tone === 'up' ? 'bg-[#16c784]/10 text-[#16c784]' : 'bg-[#ea3943]/10 text-[#ea3943]')}>
+            {formatPct(item.changePct)}
+          </span>
+        )}
+      </span>
+      {item.body && <span className="mt-0.5 block text-xs font-medium leading-snug text-slate-500">{item.body}</span>}
+      {!item.read && <span className="sr-only">Sin leer</span>}
+    </span>
+  );
 }
 
 /** Escape cierra la bandeja como una capa más: si hay una hoja abierta encima, Escape cierra primero esa. */
@@ -49,6 +80,7 @@ export function NotificationsBell({ align = 'left', onDue, onPlan, onOffer, onLi
   const [permission, setPermission] = useState<NotificationPermission>(typeof Notification === 'undefined' ? 'denied' : Notification.permission);
   const [phone, setPhone] = useState('');
   const [spot, setSpot] = useState<{ top: number; left: number } | null>(null);
+  const [showOlder, setShowOlder] = useState(false);
   const announced = useRef<number | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -146,6 +178,80 @@ export function NotificationsBell({ align = 'left', onDue, onPlan, onOffer, onLi
     buttonRef.current?.focus({ preventScroll: true });
   };
 
+  const groups = groupNotices(items);
+  const hasRecent = groups.some((group) => group.group !== 'older');
+  const rowClass = (item: AppNotification, action: boolean) => cn(
+    'flex w-full items-start gap-3 rounded-2xl px-2.5 py-2.5 text-left',
+    item.read ? 'bg-transparent' : 'bg-slate-50 dark:bg-slate-900/70',
+    action && 'transition-colors hover:bg-slate-100 focus-visible:bg-slate-100 dark:hover:bg-slate-900 dark:focus-visible:bg-slate-900',
+  );
+  const go = <span aria-hidden className="mt-3 shrink-0 text-slate-300 dark:text-slate-600"><ChevronRight size={16} /></span>;
+
+  /** Mismas ramas y mismos destinos que antes (F.4.C solo cambia la presentación). */
+  const renderItem = (item: AppNotification) => {
+    const view = noticeView(item);
+    const icon = <NoticeIcon view={view} />;
+    const planId = item.quoteKey?.startsWith('reparto:')
+      ? item.quoteKey.slice('reparto:'.length)
+      : item.quoteKey?.startsWith('trip-remind:')
+        ? item.quoteKey.split(':')[1] || ''
+        : '';
+    const openDue = item.direction === 'due' && item.quoteKey?.startsWith('plan-due:') && onDue;
+    const body = <NoticeBody item={item} view={view} />;
+    if (planId && onPlan) {
+      return (
+        <button key={item.id} type="button" onClick={() => { setOpen(false); onPlan(planId); }} className={rowClass(item, true)}>
+          {item.image ? <img src={item.image} alt="" referrerPolicy="no-referrer" className="h-10 w-14 shrink-0 rounded-lg object-cover" /> : icon}
+          {body}
+          {go}
+        </button>
+      );
+    }
+    if (openDue) {
+      return (
+        <button key={item.id} type="button" onClick={() => { setOpen(false); onDue(item.quoteKey as string); }} className={rowClass(item, true)}>
+          {item.image ? <img src={item.image} alt="" referrerPolicy="no-referrer" className="h-10 w-14 shrink-0 rounded-lg object-cover" /> : icon}
+          {body}
+          {go}
+        </button>
+      );
+    }
+    if (item.quoteKey?.startsWith('skin:')) {
+      return (
+        <article key={item.id} className={rowClass(item, false)}>
+          {item.image ? <img src={item.image} alt="" referrerPolicy="no-referrer" className="h-10 w-14 shrink-0 object-contain" /> : icon}
+          {body}
+        </article>
+      );
+    }
+    const trackedId = item.quoteKey?.startsWith('tracked:') ? item.quoteKey.split(':')[1] || '' : '';
+    if (trackedId && onListing) {
+      return (
+        <button key={item.id} type="button" onClick={() => { setOpen(false); onListing(trackedId); }} className={rowClass(item, true)}>
+          {item.image ? <img src={item.image} alt="" referrerPolicy="no-referrer" className="h-10 w-14 shrink-0 object-contain" /> : icon}
+          {body}
+          {go}
+        </button>
+      );
+    }
+    if (item.quoteKey?.startsWith('listing:') && onOffer) {
+      const art = Boolean(item.image || skinArt(item.title) || skinArtSteam(item.title));
+      return (
+        <button key={item.id} type="button" onClick={() => { setOpen(false); onOffer(item); }} className={rowClass(item, true)}>
+          {art ? <OfferThumb item={item} /> : icon}
+          {body}
+          {go}
+        </button>
+      );
+    }
+    return (
+      <article key={item.id} className={rowClass(item, false)}>
+        {item.image ? <img src={item.image} alt="" referrerPolicy="no-referrer" className="h-10 w-14 shrink-0 rounded-lg object-cover" /> : icon}
+        {body}
+      </article>
+    );
+  };
+
   const panel = (
     <AnimatePresence>
     {open && spot && (
@@ -171,9 +277,12 @@ export function NotificationsBell({ align = 'left', onDue, onPlan, onOffer, onLi
       exit={still ? { opacity: 0 } : { opacity: 0, y: fromBell / 2, scale: 0.98, transition: { duration: 0.2, ease: [0.4, 0, 0.2, 1] } }}
       transition={still ? { duration: 0 } : { duration: 0.34, ease: EASE_OUT }}
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="font-black">Avisos</p>
-        {unread > 0 && <button type="button" onClick={() => void markRead()} className="text-xs font-semibold text-slate-900 dark:text-white">Marcar leídos</button>}
+      <div className="mb-1 flex items-center justify-between gap-2 px-1">
+        <div className="min-w-0">
+          <p className="font-black leading-tight">Avisos</p>
+          <p className="text-[11px] font-semibold text-slate-400">{unread > 0 ? `${unread} sin leer` : items.length ? 'Todo leído' : 'Nada nuevo'}</p>
+        </div>
+        {unread > 0 && <button type="button" onClick={() => void markRead()} className="shrink-0 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-900 dark:bg-slate-900 dark:text-white">Marcar leídos</button>}
       </div>
       {permission !== 'granted' && (
         <button type="button" onClick={() => void enableBrowser()} className="mb-2 w-full rounded-2xl bg-slate-100 px-3 py-2 text-left text-xs font-bold text-slate-600 dark:bg-slate-900 dark:text-slate-300">
@@ -181,70 +290,29 @@ export function NotificationsBell({ align = 'left', onDue, onPlan, onOffer, onLi
         </button>
       )}
       {phone && <p className="mb-2 px-1 text-xs font-medium text-slate-500">{phone}</p>}
-      <div className="max-h-80 space-y-2 overflow-y-auto">
-        {items.length === 0 && <p className="px-1 py-3 text-sm font-medium text-slate-500">Cada aviso es de una cosa distinta: un plan, un precio, una skin, una oferta o algo que puede mover lo que tienes.</p>}
-        {items.map((item) => {
-          const kind = noticeKind(item);
-          const planId = item.quoteKey?.startsWith('reparto:')
-            ? item.quoteKey.slice('reparto:'.length)
-            : item.quoteKey?.startsWith('trip-remind:')
-              ? item.quoteKey.split(':')[1] || ''
-              : '';
-          const openDue = item.direction === 'due' && item.quoteKey?.startsWith('plan-due:') && onDue;
-          const body = (
-            <>
-              <p className="text-[11px] font-semibold text-slate-400">{kind}</p>
-              <p className={cn('text-sm font-semibold', kind === 'Mercado' || kind === 'Activo' ? (item.direction === 'up' ? 'text-[#16c784]' : 'text-[#ea3943]') : 'text-slate-900 dark:text-white')}>{item.title}</p>
-              <p className="text-xs font-medium text-slate-500">{item.body}</p>
-              <p className="mt-1 text-[11px] font-semibold text-slate-400">{formatAgo(item.createdAt)}</p>
-            </>
-          );
-          if (planId && onPlan) {
-            return (
-              <button key={item.id} type="button" onClick={() => { setOpen(false); onPlan(planId); }} className={cn('flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left', item.read ? 'bg-transparent' : 'bg-slate-50 dark:bg-slate-900')}>
-                {item.image && <img src={item.image} alt="" referrerPolicy="no-referrer" className="h-10 w-14 shrink-0 rounded-lg object-cover" />}
-                <span className="min-w-0">{body}</span>
-              </button>
-            );
-          }
-          if (openDue) {
-            return (
-              <button key={item.id} type="button" onClick={() => { setOpen(false); onDue(item.quoteKey as string); }} className={cn('flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left', item.read ? 'bg-transparent' : 'bg-slate-50 dark:bg-slate-900')}>
-                {item.image && <img src={item.image} alt="" referrerPolicy="no-referrer" className="h-10 w-14 shrink-0 rounded-lg object-cover" />}
-                <span className="min-w-0">{body}</span>
-              </button>
-            );
-          }
-          if (item.quoteKey?.startsWith('skin:')) {
-            return (
-              <article key={item.id} className={cn('flex items-center gap-3 rounded-2xl px-3 py-2', item.read ? 'bg-transparent' : 'bg-slate-50 dark:bg-slate-900')}>
-                {item.image && <img src={item.image} alt="" referrerPolicy="no-referrer" className="h-10 w-14 shrink-0 object-contain" />}
-                <span className="min-w-0">{body}</span>
-              </article>
-            );
-          }
-          const trackedId = item.quoteKey?.startsWith('tracked:') ? item.quoteKey.split(':')[1] || '' : '';
-          if (trackedId && onListing) {
-            return (
-              <button key={item.id} type="button" onClick={() => { setOpen(false); onListing(trackedId); }} className={cn('flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left', item.read ? 'bg-transparent' : 'bg-slate-50 dark:bg-slate-900')}>
-                {item.image && <img src={item.image} alt="" referrerPolicy="no-referrer" className="h-10 w-14 shrink-0 object-contain" />}
-                <span className="min-w-0">{body}</span>
-              </button>
-            );
-          }
-          if (item.quoteKey?.startsWith('listing:') && onOffer) {
-            return (
-              <button key={item.id} type="button" onClick={() => { setOpen(false); onOffer(item); }} className={cn('flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left', item.read ? 'bg-transparent' : 'bg-slate-50 dark:bg-slate-900')}>
-                <OfferThumb item={item} />
-                <span className="min-w-0">{body}</span>
-              </button>
-            );
-          }
+      <div className="max-h-[min(22rem,65vh)] overflow-y-auto overscroll-contain">
+        {items.length === 0 && (
+          <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
+            <span aria-hidden className="grid h-11 w-11 place-items-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-900 dark:text-slate-500"><Bell size={18} /></span>
+            <p className="text-sm font-bold text-slate-900 dark:text-white">Sin avisos por ahora</p>
+            <p className="text-xs font-medium text-slate-500">Cada aviso es de una cosa distinta: un plan, un precio, una skin, una oferta o algo que puede mover lo que tienes.</p>
+          </div>
+        )}
+        {groups.map((group) => {
+          const folded = group.group === 'older' && hasRecent && !showOlder;
           return (
-            <article key={item.id} className={cn('flex items-center gap-3 rounded-2xl px-3 py-2', item.read ? 'bg-transparent' : 'bg-slate-50 dark:bg-slate-900')}>
-              {item.image && <img src={item.image} alt="" referrerPolicy="no-referrer" className="h-10 w-14 shrink-0 rounded-lg object-cover" />}
-              <span className="min-w-0">{body}</span>
-            </article>
+            <section key={group.group} aria-label={group.label} className="pb-1">
+              <div className="sticky top-0 z-[1] flex items-center justify-between bg-white/95 px-1 pb-1 pt-2 backdrop-blur dark:bg-slate-950/95">
+                <p className="text-[11px] font-black uppercase tracking-wide text-slate-400">{group.label}</p>
+                {group.group === 'older' && hasRecent && (
+                  <button type="button" onClick={() => setShowOlder((value) => !value)} aria-expanded={!folded} className="flex items-center gap-1 text-[11px] font-bold text-slate-500">
+                    {folded ? `Ver ${group.items.length}` : 'Ocultar'}
+                    <ChevronDown size={12} aria-hidden className={cn(!still && 'transition-transform', !folded && 'rotate-180')} />
+                  </button>
+                )}
+              </div>
+              {!folded && <div className="space-y-1">{group.items.map(renderItem)}</div>}
+            </section>
           );
         })}
       </div>
