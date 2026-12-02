@@ -75,7 +75,7 @@ function useOptics(probe: RefObject<HTMLElement | null>): Optics | null {
     };
     read();
     const theme = new MutationObserver(read);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-dock-look'] });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     return () => theme.disconnect();
   }, [probe]);
   return optics;
