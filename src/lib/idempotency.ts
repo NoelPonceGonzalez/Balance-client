@@ -39,6 +39,10 @@ const IDEMPOTENT_WRITES: [string, RegExp][] = [
   ['DELETE', /^\/api\/plans\/[a-f0-9]{24}\/tanda\/[A-Za-z0-9_-]{1,40}$/i],
   ['POST', /^\/api\/plans\/[a-f0-9]{24}\/liquidacion\/[a-f0-9]{24}\/(pagado|recibido|no-recibido)$/i],
   ['POST', /^\/api\/plans\/[a-f0-9]{24}\/gasto\/[a-f0-9]{24}\/aceptar$/i],
+  // 5.A (MACROFASE 02): bienes, deudas y sus valoraciones.
+  ['POST', /^\/api\/wealth\/items$/],
+  ['PATCH', /^\/api\/wealth\/items\/[a-f0-9]{24}$/i],
+  ['POST', /^\/api\/wealth\/items\/[a-f0-9]{24}\/valuations(\/[a-f0-9]{24}\/(correct|void))?$/i],
 ];
 
 export function idempotentWrite(method: string, path: string): boolean {

@@ -31,6 +31,7 @@ import { SkinSearch, wearName, type SkinPhase } from '@/components/SkinSearch';
 import { OriginPicker } from '@/components/OriginMark';
 import { glide, jelly, quickOut, softSpring, SPRING_EASE } from '@/lib/motion';
 import { ChartToggle, RangeBar, ScopeTabs, createScrub, useResumenSurface, useScrub, useShellScroll, type ScrubStore } from '@/components/ResumenParts';
+import { WealthSheet } from '@/components/finance/WealthSheet';
 const HIDE_KEY = 'pat_hide_money';
 const SORT_KEY = 'pat_dash_sort';
 
@@ -1147,6 +1148,8 @@ export function Dashboard({ heroMs, home, books }: { heroMs: number; home: numbe
   const [pieceError, setPieceError] = useState('');
   const [pieceDelete, setPieceDelete] = useState(false);
   const [countExtras, setCountExtras] = useState(() => localStorage.getItem('pat_count_extras') === '1');
+  // MACROFASE 02: hojas de patrimonio neto, inversiones y finanzas del mes (acceso secundario desde las píldoras).
+  const [sheet, setSheet] = useState<'wealth' | null>(null);
   const [extraDraft, setExtraDraft] = useState<ExtraDraft | null>(null);
   const [extraError, setExtraError] = useState('');
   const [keepAsk, setKeepAsk] = useState<{ name: string; amount: number } | null>(null);
@@ -1903,6 +1906,11 @@ export function Dashboard({ heroMs, home, books }: { heroMs: number; home: numbe
             {countExtras ? 'Con extras' : 'Sin extras'}
           </button>
         )}
+        {data && (
+          <button type="button" onClick={() => setSheet('wealth')} className={CHIP}>
+            Patrimonio neto
+          </button>
+        )}
       </div>
     </>
   );
@@ -1911,6 +1919,7 @@ export function Dashboard({ heroMs, home, books }: { heroMs: number; home: numbe
     <div ref={topRef}>
       {inAccount ? accountPin : resumenTop}
       {followModal}
+      {sheet === 'wealth' && <WealthSheet hidden={hidden} countExtras={countExtras} onClose={() => setSheet(null)} />}
     </div>
   );
 
