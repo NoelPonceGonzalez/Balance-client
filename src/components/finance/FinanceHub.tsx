@@ -8,8 +8,9 @@ import { Modal } from '@/components/Modal';
 import { WealthSheet } from '@/components/finance/WealthSheet';
 import { InvestmentsSheet } from '@/components/finance/InvestmentsSheet';
 import { FinanceSheet } from '@/components/finance/FinanceSheet';
+import { PlanningSheet } from '@/components/finance/PlanningSheet';
 
-export type HubEntry = 'wealth' | 'investments' | 'month';
+export type HubEntry = 'wealth' | 'investments' | 'month' | 'planning';
 
 interface Entry {
   id: HubEntry;
@@ -22,6 +23,7 @@ export const HUB_ENTRIES: Entry[] = [
   { id: 'wealth', title: 'Patrimonio neto', detail: 'Activos, deudas, liquidez y bienes valorados' },
   { id: 'investments', title: 'Inversiones', detail: 'Resultado, rentabilidad y composición' },
   { id: 'month', title: 'Este mes', detail: 'Gastos, ingresos, presupuestos, fijos y calendario' },
+  { id: 'planning', title: 'Objetivos', detail: 'Progreso real, fondo de emergencia, capacidad y simulador' },
 ];
 
 export function FinanceHub({ hidden, countExtras, onClose, extra }: { hidden: boolean; countExtras: boolean; onClose: () => void; extra?: { entries: Entry[]; render: (id: string, close: () => void) => ReactNode } }) {
@@ -48,7 +50,8 @@ export function FinanceHub({ hidden, countExtras, onClose, extra }: { hidden: bo
       {open === 'wealth' && <WealthSheet hidden={hidden} countExtras={countExtras} onClose={back} />}
       {open === 'investments' && <InvestmentsSheet hidden={hidden} onClose={back} />}
       {open === 'month' && <FinanceSheet hidden={hidden} onClose={back} />}
-      {open && !['wealth', 'investments', 'month'].includes(open) && extra?.render(open, back)}
+      {open === 'planning' && <PlanningSheet hidden={hidden} onClose={back} />}
+      {open && !['wealth', 'investments', 'month', 'planning'].includes(open) && extra?.render(open, back)}
     </>
   );
 }

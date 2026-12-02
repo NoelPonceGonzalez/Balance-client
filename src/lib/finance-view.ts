@@ -27,6 +27,8 @@ export interface CategoryRow {
   kind: 'expense' | 'income' | 'both';
   archived: boolean;
   custom?: boolean;
+  /** 5.D: la usa el fondo de emergencia. */
+  essential?: boolean;
 }
 
 /** Categoría principal de un nombre (la madre si es subcategoría conocida). */

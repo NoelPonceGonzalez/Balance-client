@@ -486,13 +486,16 @@ function CategoriesPanel({ categories, onChanged }: { categories: CategoryRow[];
   };
   return (
     <div className="space-y-5">
-      <p className="px-1 text-[13px] text-slate-500 dark:text-slate-400">Archivar una categoría la quita de las sugerencias; sus movimientos se quedan como estaban. Nada se reclasifica solo.</p>
+      <p className="px-1 text-[13px] text-slate-500 dark:text-slate-400">Archivar una categoría la quita de las sugerencias; sus movimientos se quedan como estaban. Nada se reclasifica solo. «Esencial» (con sus subcategorías) es lo que usa el fondo de emergencia.</p>
       <ul className="divide-y divide-slate-100 dark:divide-white/[0.08]">
         {roots.map((root) => (
           <li key={root.name} className="py-2">
             <div className="flex items-center justify-between gap-3">
-              <span className={cn('text-[15px] font-semibold', root.archived && 'text-slate-400 line-through')}>{root.name}</span>
-              <button type="button" disabled={busy} onClick={() => { void save({ name: root.name, archived: !root.archived }); }} className="text-[13px] font-semibold text-slate-500">{root.archived ? 'Recuperar' : 'Archivar'}</button>
+              <span className={cn('text-[15px] font-semibold', root.archived && 'text-slate-400 line-through')}>{root.name}{root.essential ? <span className="ml-1.5 text-[12px] font-medium text-slate-400">· esencial</span> : null}</span>
+              <span className="flex shrink-0 gap-3">
+                {root.kind !== 'income' && <button type="button" disabled={busy} aria-pressed={Boolean(root.essential)} onClick={() => { void save({ name: root.name, essential: !root.essential }); }} className="text-[13px] font-semibold text-slate-500">{root.essential ? 'No esencial' : 'Esencial'}</button>}
+                <button type="button" disabled={busy} onClick={() => { void save({ name: root.name, archived: !root.archived }); }} className="text-[13px] font-semibold text-slate-500">{root.archived ? 'Recuperar' : 'Archivar'}</button>
+              </span>
             </div>
             {categories.filter((item) => item.parent && categoryKey(item.parent) === categoryKey(root.name)).map((child) => (
               <div key={child.name} className="flex items-center justify-between gap-3 py-1 pl-4">

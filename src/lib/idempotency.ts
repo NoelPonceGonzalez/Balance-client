@@ -48,6 +48,8 @@ const IDEMPOTENT_WRITES: [string, RegExp][] = [
   // 5.C: planificación (categorías, presupuestos y estado de fijos). No mueven dinero, pero no deben duplicarse.
   ['POST', /^\/api\/finance\/(categories|budgets|fixed\/state)$/],
   ['PATCH', /^\/api\/finance\/budgets\/[a-f0-9]{24}$/i],
+  // 5.D: datos de un objetivo (tipo, estado, prioridad, meses del fondo).
+  ['PATCH', /^\/api\/planning\/goals\/[a-f0-9]{24}$/i],
 ];
 
 export function idempotentWrite(method: string, path: string): boolean {

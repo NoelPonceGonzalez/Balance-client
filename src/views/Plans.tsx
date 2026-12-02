@@ -11,6 +11,7 @@ import { PlatformLogo } from '@/components/PlatformLogo';
 import { markReady, arriveTokenNow } from '@/components/QuietLoad';
 import { Segmented } from '@/components/Segmented';
 import { useShellActions } from '@/components/Shell';
+import { PlanningSheet } from '@/components/finance/PlanningSheet';
 import { Bone } from '@/components/Skeleton';
 import { captureFlip, playFlip } from '@/lib/flip';
 import { cachedApi, peek } from '@/lib/query';
@@ -659,6 +660,8 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
   const rootRef = useRef<HTMLDivElement>(null);
   // F.3.B: cabecera contextual con notificaciones y Ajustes, igual que en las demás pantallas.
   const actions = useShellActions();
+  // 5.D: objetivos y planificación (progreso real, capacidad, simulador) sobre los planes de siempre.
+  const [planning, setPlanning] = useState(false);
   const listScroll = useRef(0);
   const [rise] = useState(() => !plansSeen);
   useEffect(() => { plansSeen = true; }, []);
@@ -1058,9 +1061,13 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
       {!embedded && !plan && (
         <div className="sticky -top-2 z-20 -mx-4 flex min-h-12 items-center justify-between gap-2 bg-[var(--app-bg)] px-4 py-1 md:-mx-8 md:px-8">
           <h1 className="min-w-0 truncate text-[clamp(22px,6.2vw,28px)] font-semibold tracking-tight">Planes</h1>
-          {actions}
+          <div className="flex shrink-0 items-center gap-1">
+            <button type="button" onClick={() => setPlanning(true)} className="inline-flex min-h-9 items-center rounded-full px-3 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-200 active:bg-slate-100 dark:text-slate-200 dark:ring-white/15 dark:active:bg-white/10">Objetivos</button>
+            {actions}
+          </div>
         </div>
       )}
+      {planning && <PlanningSheet onClose={() => { setPlanning(false); void load(); }} />}
       {plan && (
         <div className="sticky -top-2 z-30 -mt-2 mx-[calc(50%-50vw)] bg-[var(--app-bg)] px-3 pb-4 pt-4 sm:px-4 md:px-8">
           <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-8 bg-gradient-to-b from-[var(--app-bg)] to-transparent" />
