@@ -11,8 +11,9 @@ import { formatPct } from '@/lib/format';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { api, ApiError } from '@/lib/api';
 import { createIntent } from '@/lib/idempotency';
-import { classifyLine, fold, groupForKind, isCashName, isLiquidName, looksLikeWallet, paintLine, readWalletText, type PhotoClass, type PhotoRead } from '@/lib/read-wallet';
+import { classifyLine, fold, groupForKind, isCashName, looksLikeWallet, paintLine, readWalletText, type PhotoClass, type PhotoRead } from '@/lib/read-wallet';
 import { cachedWallets, loadWallets, type WalletAccount } from '@/lib/wallet-accounts';
+import { buildCapturePlan, otherAccount, readAmount, sortCapture, tickerOf, arrivalOf, type BookHolding, type ImportBody, type RecentMove } from '@/lib/wallet-import-plan';
 import { PLATFORMS, type PlatformPreset } from '@/lib/platforms';
 import { flowIn, flowOut } from '@/lib/flow';
 import { cn } from '@/lib/utils';
@@ -51,220 +52,8 @@ const sheetIn = { opacity: 0, y: 28, scale: 0.96 };
 const sheetOn = { opacity: 1, y: 0, scale: 1 };
 const sheetSpring = { ...softSpring, opacity: { duration: 0.18 } };
 
-function madridMinute(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
-  const pick = (type: string) => parts.find((part) => part.type === type)?.value || '00';
-  return `${pick('year')}-${pick('month')}-${pick('day')}T${pick('hour')}:${pick('minute')}`;
-}
-
 function madridDay(daysBack = 0): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - daysBack * 86_400_000));
-}
-
-const COIN_ALIAS: [RegExp, string][] = [
-  [/\bbitcoin\b/i, 'BTC'],
-  [/\bethereum\b|\bether\b/i, 'ETH'],
-  [/\bsolana\b/i, 'SOL'],
-  [/\bripple\b/i, 'XRP'],
-  [/\bdogecoin\b/i, 'DOGE'],
-  [/\bcardano\b/i, 'ADA'],
-  [/\bavalanche\b/i, 'AVAX'],
-  [/\bchainlink\b/i, 'LINK'],
-];
-
-/** La moneda que nombra una línea, venga como «Bitcoin», «BTC» o «Bitcoin (BTC)». */
-function tickerOf(name: string): string | null {
-  const hit = name.toUpperCase().match(/\b(OKSOL|BETH|USDC|USDT|BTC|ETH|HYPE|SOL|BNB|XRP|DOGE|ADA|AVAX|LINK|PEPE|PENGU|LINEA|ASTER)\b/);
-  return hit?.[1] ?? COIN_ALIAS.find(([test]) => test.test(name))?.[1] ?? null;
-}
-
-interface BookHolding {
-  _id: string;
-  accountId: string;
-  name: string;
-  symbol?: string;
-  currency?: string;
-  quantity: number;
-  unitMarketValue?: number | null;
-  costBasis?: number | null;
-  quoteSource?: string | null;
-  quoteId?: string | null;
-}
-
-function holdingFor(items: BookHolding[], name: string): BookHolding | undefined {
-  const exact = items.find((item) => fold(item.name) === fold(name));
-  if (exact) return exact;
-  const ticker = tickerOf(name);
-  if (!ticker) return undefined;
-  return items.find((item) => tickerOf(item.name) === ticker || (item.symbol || '').trim().toUpperCase() === ticker);
-}
-
-const cents = (value: number) => Math.round(value * 100) / 100;
-
-const COINGECKO_ID: Record<string, string> = {
-  BTC: 'bitcoin',
-  ETH: 'ethereum',
-  SOL: 'solana',
-  XRP: 'ripple',
-  BNB: 'binancecoin',
-  ADA: 'cardano',
-  DOGE: 'dogecoin',
-  AVAX: 'avalanche-2',
-  LINK: 'chainlink',
-};
-
-function coinCode(item: BookHolding): string {
-  return tickerOf(item.name) || (item.symbol || '').trim().toUpperCase() || (item.quoteId || '');
-}
-
-function sameCoin(left: BookHolding, right: BookHolding): boolean {
-  const a = coinCode(left);
-  const b = coinCode(right);
-  return Boolean(a) && a === b;
-}
-
-/** La cantidad que ha entrado cabe en una bolsa tuya de otra cuenta, con un margen por la foto. */
-function bagFits(delta: number, bag: number, price: number): boolean {
-  return Math.abs(delta - bag) * price <= Math.max(5, bag * price * 0.08);
-}
-
-/** Compra o venta apuntada como movimiento: mueve la pieza y el efectivo, y la cuentan los planes. */
-async function postTrade(accountId: string, holding: BookHolding, type: 'buy' | 'sell', eur: number, quantity: number, label: string): Promise<boolean> {
-  try {
-    await api('/api/movements', {
-      method: 'POST',
-      body: JSON.stringify({
-        type,
-        date: madridDay(),
-        amount: cents(eur),
-        currency: holding.currency || 'EUR',
-        description: `${type === 'buy' ? 'Compra' : 'Venta'} de ${label.trim()}`,
-        accountId,
-        holdingId: holding._id,
-        quantity: Number(quantity.toFixed(8)),
-        applyToBalances: true,
-        confirmDuplicate: true,
-      }),
-    });
-    return true;
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 400) return false;
-    throw err;
-  }
-}
-
-function homesOf(rows: BookHolding[], coin: BookHolding, accountId: string): BookHolding[] {
-  return rows.filter((item) => item._id !== coin._id && String(item.accountId) !== accountId && item.quantity > 1e-8 && sameCoin(item, coin));
-}
-
-function homesByCode(rows: BookHolding[], code: string, accountId: string): BookHolding[] {
-  return rows.filter((item) => String(item.accountId) !== accountId && item.quantity > 1e-8 && coinCode(item) === code);
-}
-
-function holdingWorth(item: BookHolding): number {
-  const price = item.unitMarketValue ?? 0;
-  if (item.quantity > 1e-8 && price > 0) return item.quantity * price;
-  return item.costBasis ?? 0;
-}
-
-/** El valor de la foto cabe en una bolsa tuya, en cantidad o en euros. */
-function eurosFit(got: number, bag: number): boolean {
-  return bag > 0 && Math.abs(got - bag) <= Math.max(5, bag * 0.08);
-}
-
-/** De dónde sale una línea nueva: de otra bolsa igual, o del efectivo de esta cartera. */
-function arrivalOf(line: WalletLine, mine: BookHolding[], book: BookHolding[], target: string): { kind: 'pass'; home: BookHolding } | { kind: 'buy'; spent: number } | { kind: 'same' } | null {
-  const amount = readAmount(line.amount);
-  if (!(amount > 0) || isCashName(line.name) || line.cash) return null;
-  const gain = line.gain.trim() ? readAmount(line.gain) : null;
-  const cost = gain != null && Number.isFinite(gain) ? cents(amount - gain) : null;
-  const found = holdingFor(mine, line.name);
-  const here = found ? holdingWorth(found) : 0;
-  const extra = found ? amount - here : amount;
-  const noise = Math.max(1, amount * 0.005);
-  if (found && Math.abs(extra) <= noise) return { kind: 'same' };
-  if (found && extra < -noise) return null;
-  const spent = !found
-    ? cents(cost != null && cost > 0 ? cost : amount)
-    : cents(cost != null && cost - (found.costBasis ?? 0) > 0.5 ? cost - (found.costBasis ?? 0) : extra);
-  const ticker = tickerOf(line.name);
-  const homes = (ticker ? homesByCode(book, ticker, target) : book.filter((item) => String(item.accountId) !== target && item.quantity > 1e-8 && fold(item.name) === fold(line.name)))
-    .filter((item) => eurosFit(found ? extra : amount, holdingWorth(item)))
-    .sort((a, b) => Math.abs(holdingWorth(a) - (found ? extra : amount)) - Math.abs(holdingWorth(b) - (found ? extra : amount)));
-  if (homes[0]) return { kind: 'pass', home: homes[0] };
-  if (!(spent > 0)) return null;
-  return { kind: 'buy', spent };
-}
-
-/** Nombres de las otras cuentas cuya bolsa explica la foto. Vacío si no hay duda. */
-function originHomes(positions: WalletLine[], mine: BookHolding[], book: BookHolding[], target: string, empty: boolean): BookHolding[] {
-  const foundHomes: BookHolding[] = [];
-  const push = (homes: BookHolding[]) => {
-    for (const home of homes) if (!foundHomes.some((item) => item._id === home._id)) foundHomes.push(home);
-  };
-  for (const line of positions) {
-    const amount = readAmount(line.amount);
-    const found = holdingFor(mine, line.name);
-    const price = found?.unitMarketValue ?? 0;
-    if (found && (found.quoteSource === 'coingecko' || found.quoteSource === 'yahoo') && price > 0) {
-      const nextQty = amount / price;
-      const extra = (nextQty - found.quantity) * price;
-      const noise = Math.max(1, amount * 0.005);
-      const homes = homesOf(book, found, target);
-      if (extra > noise) push(homes.filter((item) => bagFits(nextQty - found.quantity, item.quantity, price)));
-      else if (extra < -noise && nextQty * price <= noise) push(homes);
-      continue;
-    }
-    const ticker = line.assetClass === 'crypto' ? tickerOf(line.name) : null;
-    if (!ticker) continue;
-    const live = book.find((item) => item.quoteSource === 'coingecko' && (item.unitMarketValue ?? 0) > 0 && (tickerOf(item.name) === ticker || (item.symbol || '').toUpperCase() === ticker));
-    if (!live?.unitMarketValue) continue;
-    const quantity = amount / live.unitMarketValue;
-    push(homesByCode(book, ticker, target).filter((item) => bagFits(quantity, item.quantity, live.unitMarketValue || 0)));
-  }
-  if (empty) {
-    for (const item of mine) {
-      if (!((item.quoteSource === 'coingecko' || item.quoteSource === 'yahoo') && item.quantity > 1e-8 && (item.unitMarketValue ?? 0) > 0)) continue;
-      push(homesOf(book, item, target));
-    }
-  }
-  return foundHomes;
-}
-
-/** La moneda cambia de cuenta con su coste. El efectivo no se mueve y la renta no lo cuenta como venta. */
-async function postPass(source: BookHolding, dest: BookHolding, quantity: number, eur: number): Promise<void> {
-  if (!(quantity > 0)) return;
-  await api('/api/movements', {
-    method: 'POST',
-    body: JSON.stringify({
-      type: 'transfer',
-      date: madridDay(),
-      amount: Math.max(0.01, cents(eur)),
-      currency: 'EUR',
-      description: source.name.trim(),
-      accountId: String(source.accountId),
-      counterAccountId: String(dest.accountId),
-      holdingId: source._id,
-      counterHoldingId: dest._id,
-      quantity: Number(quantity.toFixed(8)),
-      applyToBalances: true,
-      confirmDuplicate: true,
-    }),
-  });
-  source.quantity = Math.max(0, Number((source.quantity - quantity).toFixed(8)));
-  dest.quantity = Number((dest.quantity + quantity).toFixed(8));
-}
-
-function otherAccount(name: string, rows: { id: string; name: string; platform?: string }[], currentId: string) {
-  const folded = fold(name);
-  const hits = rows.filter((account) => {
-    if (account.id === currentId) return false;
-    return [account.name, account.platform || ''].some((label) => {
-      const key = fold(label);
-      return key.length >= 3 && folded.includes(key);
-    });
-  });
-  return hits.sort((a, b) => fold(b.name).length - fold(a.name).length)[0] || null;
 }
 
 function PhotoWash({ src }: { src: string }) {
@@ -517,12 +306,6 @@ function livePrice(name: string, rows: BookHolding[]): number {
     return fold(item.name) === fold(name);
   });
   return hit?.unitMarketValue || 0;
-}
-
-function readAmount(raw: string): number {
-  const token = raw.trim().replace(/\s/g, '').replace(/−/g, '-').replace(/^\+/, '');
-  if (token.includes(',')) return Number(token.replace(/\./g, '').replace(',', '.'));
-  return Number(token);
 }
 
 function plainAmount(raw: string): string {
@@ -788,6 +571,8 @@ export function TicketCam({
   const [photo, setPhoto] = useState('');
   // 3.F: el tique entero va en una petición con clave; repetirlo tras perder la respuesta no resta dos veces.
   const [receiptIntent] = useState(() => createIntent('receipt'));
+  const [walletIntent] = useState(() => createIntent('wallet-import'));
+  const pendingImport = useRef<{ reviewed: string; body: ImportBody } | null>(null);
   const [shot, setShot] = useState<'tique' | 'cartera' | null>(null);
   const [cameraError, setCameraError] = useState('');
   const [cameraTry, setCameraTry] = useState(0);
@@ -1374,6 +1159,12 @@ export function TicketCam({
     setError('');
   };
 
+  /**
+   * RF2 (3.E): la captura revisada se guarda en UNA operación (`POST /api/wallets/import`, transacción en el servidor).
+   * Lo que se ve y se elige en pantalla no cambia; antes eran hasta ~20 peticiones sueltas y un fallo a medias dejaba
+   * la cartera a medio apuntar. No hay vuelta al flujo anterior: si algo no se puede apuntar, no se apunta nada.
+   * La clave es de la captura revisada (sobrevive a una recarga); el cuerpo se repite tal cual en el reintento.
+   */
   const saveWallet = async () => {
     const filled = walletLines.filter((line) => line.name.trim() || line.amount.trim());
     const broken = filled.some((line) => {
@@ -1387,431 +1178,67 @@ export function TicketCam({
       setError('Completa cada cosa de la lista.');
       return;
     }
-    const positions = filled.filter((line) => readAmount(line.amount) > 0 && !isCashName(line.name) && !line.cash);
-    const cash = filled.filter((line) => isCashName(line.name));
-    const flows = filled.filter((line) => line.cash || (readAmount(line.amount) < 0 && !isCashName(line.name)));
-    const pulls = filled.filter((line) => readAmount(line.amount) < 0 && isLiquidName(line.name) && !isCashName(line.name));
-    const liquidIn = cash.filter((line) => readAmount(line.amount) > 0);
-    const liquidOut = cash.filter((line) => readAmount(line.amount) < 0);
     const chosen = accounts.find((account) => account.id === walletId);
     if ((!chosen && !fresh) || !filled.length) return;
     setMark('spin');
     setError('');
+    const reviewed = JSON.stringify([filled, walletId, fresh?.id || '', origin, counterFor, cameFrom, giftKeys]);
+    const key = walletIntent.keyFor(['wallet-import', reviewed]);
     try {
-      let target = chosen?.id || '';
-      let tracking = chosen?.tracking || fresh?.tracking || 'positions';
-      let pocket = chosen?.balance ?? 0;
-      const previousCash = pocket;
-      if (liquidIn.length) pocket = Math.max(...liquidIn.map((line) => readAmount(line.amount)));
-      if (liquidOut.length) pocket = Math.max(0, Math.round((pocket + liquidOut.reduce((sum, line) => sum + readAmount(line.amount), 0)) * 100) / 100);
-      if (flows.length) pocket = Math.max(0, Math.round((pocket + flows.reduce((sum, line) => sum + readAmount(line.amount), 0)) * 100) / 100);
-      const cashAtZero = cash.some((line) => readAmount(line.amount) === 0);
-      if (!liquidIn.length && !liquidOut.length && !flows.length && cashAtZero) pocket = 0;
-      const touchedCash = liquidIn.length > 0 || liquidOut.length > 0 || flows.length > 0 || cashAtZero;
-      const cashUp = touchedCash ? pocket - previousCash : 0;
-      if (!chosen && fresh) {
-        const onlyMoves = flows.length > 0 && positions.length === 0 && pulls.length === 0;
-        const onlyBalance = (fresh.tracking === 'balance' || flows.length > 0) && positions.length === 0 && pulls.length === 0;
-        const created = await api<{ account: { _id: string } }>('/api/accounts', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: fresh.name,
-            platform: fresh.name,
-            kind: fresh.kind,
-            tracking: onlyBalance ? 'balance' : 'positions',
-            currency: 'EUR',
-            balance: onlyMoves ? 0 : onlyBalance ? Math.max(0, filled[0] ? readAmount(filled[0].amount) : 0) : (touchedCash ? pocket : 0),
-          }),
-        });
-        target = String(created.account._id);
-        tracking = onlyBalance ? 'balance' : 'positions';
-      }
-      if (flows.length && positions.length === 0) {
+      let body = pendingImport.current?.reviewed === reviewed ? pendingImport.current.body : null;
+      if (!body) {
+        const { positions, flows } = sortCapture(filled);
         const day = madridDay();
-        const [listed, book] = await Promise.all([
-          api<{ movements: { type: string; date: string; amount: number; description?: string; accountId: string; holdingId?: string | null }[] }>(
-            `/api/movements?accountId=${encodeURIComponent(target)}&from=${madridDay(31)}&to=${day}`,
-          ),
+        const activity = flows.length > 0 && positions.length === 0 && Boolean(chosen);
+        const [book, listed] = await Promise.all([
           api<{ holdings: BookHolding[] }>('/api/holdings'),
+          activity
+            ? api<{ movements: RecentMove[] }>(`/api/movements?accountId=${encodeURIComponent(walletId)}&from=${madridDay(31)}&to=${day}`)
+            : Promise.resolve({ movements: [] as RecentMove[] }),
         ]);
-        const coins = (book.holdings || []).filter((item) => String(item.accountId) === target);
-        const seen = new Map<string, number>();
-        const flowKey = (type: string, amount: number, description: string) =>
-          `${type}|${amount.toFixed(2)}|${description.trim().toLowerCase().replace(/\s+/g, ' ')}`;
-        const tradeKey = (type: string, holdingId: string, amount: number) => `${type}|${holdingId}|${amount.toFixed(2)}`;
-        for (const move of listed.movements || []) {
-          if (String(move.accountId) !== target) continue;
-          if ((move.type === 'buy' || move.type === 'sell') && move.holdingId) {
-            const key = tradeKey(move.type, String(move.holdingId), move.amount);
-            seen.set(key, (seen.get(key) || 0) + 1);
-            continue;
-          }
-          if (move.date.slice(0, 10) !== day) continue;
-          const key = flowKey(move.type, move.amount, move.description || '');
-          seen.set(key, (seen.get(key) || 0) + 1);
+        const plan = buildCapturePlan({
+          lines: filled,
+          chosen: chosen || null,
+          fresh: fresh ? { name: fresh.name, kind: fresh.kind, tracking: fresh.tracking } : null,
+          accounts,
+          book: book.holdings || [],
+          recent: listed.movements || [],
+          today: day,
+          origin,
+          counterFor,
+          cameFrom,
+          giftKeys,
+        });
+        if (plan.kind === 'invalid') {
+          setMark('idle');
+          return;
         }
-        let failed: unknown = null;
-        for (const line of flows) {
-          const amount = readAmount(line.amount);
-          if (!Number.isFinite(amount) || amount === 0) continue;
-          const coin = tickerOf(line.name) && !isLiquidName(line.name) ? holdingFor(coins, line.name) : undefined;
-          const price = coin?.unitMarketValue ?? 0;
-          if (coin && price > 0) {
-            // Una línea de cripto en la lista es una compra o una venta de esa moneda, no dinero que entra o sale.
-            const side = amount < 0 ? 'buy' : 'sell';
-            const key = tradeKey(side, coin._id, Math.abs(amount));
-            const already = seen.get(key) || 0;
-            if (already > 0) {
-              seen.set(key, already - 1);
-              continue;
-            }
-            const quantity = Math.abs(amount) / price;
-            try {
-              if (await postTrade(target, coin, side, Math.abs(amount), quantity, coin.name)) {
-                coin.quantity += side === 'buy' ? quantity : -quantity;
-                continue;
-              }
-            } catch (err) {
-              failed = failed || err;
-              continue;
-            }
-          }
-          const chosenOther = accounts.find((account) => account.id === counterFor[line.key]);
-          const other = chosenOther && chosenOther.id !== target ? chosenOther : otherAccount(line.name, accounts, target);
-          const type = other ? 'transfer' : amount < 0 ? 'withdrawal' : 'deposit';
-          const key = flowKey(type, Math.abs(amount), line.name);
-          const already = seen.get(key) || 0;
-          if (already > 0) {
-            seen.set(key, already - 1);
-            continue;
-          }
-          try {
-            await api('/api/movements', {
-              method: 'POST',
-              body: JSON.stringify({
-                type,
-                date: day,
-                amount: Math.abs(amount),
-                currency: 'EUR',
-                description: line.name.trim(),
-                accountId: other && amount >= 0 ? other.id : target,
-                counterAccountId: other ? (amount < 0 ? other.id : target) : null,
-                applyToBalances: true,
-                confirmDuplicate: true,
-              }),
-            });
-            seen.set(key, 0);
-          } catch (err) {
-            if (err instanceof ApiError && err.code === 'duplicate') continue;
-            failed = failed || err;
-          }
-        }
-        if (failed) throw failed;
-        setMark('ok');
-        window.setTimeout(onSaved, 720);
-        return;
-      }
-      if (!chosen && fresh && tracking === 'balance') {
-        setMark('ok');
-        window.setTimeout(onSaved, 720);
-        return;
-      }
-      if (chosen && tracking === 'balance' && positions.length === 0) {
-        const delta = pulls.reduce((sum, line) => sum + readAmount(line.amount), 0);
-        const next = Math.max(0, Math.round((pocket + delta) * 100) / 100);
-        await api(`/api/accounts/${target}`, { method: 'PATCH', body: JSON.stringify({ balance: next }) });
-        setMark('ok');
-        window.setTimeout(onSaved, 720);
-        return;
-      }
-      const asNew = origin === 'new';
-      const asksOrigin = Boolean(chosen) && tracking !== 'balance' && (positions.length > 0 || (positions.length === 0 && touchedCash && pocket === 0));
-      if (asksOrigin && !origin) {
-        const preview = await api<{ holdings: BookHolding[] }>('/api/holdings');
-        const previewMine = (preview.holdings || []).filter((item) => String(item.accountId) === target);
-        const homes = originHomes(positions, previewMine, preview.holdings || [], target, positions.length === 0 && touchedCash && pocket === 0);
-        if (homes.length) {
-          const names = [...new Set(homes.map((item) => accounts.find((account) => account.id === String(item.accountId))?.name || 'otra cartera'))];
+        if (plan.kind === 'ask-origin') {
+          const names = [...new Set(plan.homes.map((item) => accounts.find((account) => account.id === String(item.accountId))?.name || 'otra cartera'))];
           setOriginAsk(names.length === 1 ? `La otra cartera es ${names[0]}.` : `Puede ser ${names.join(' o ')}.`);
           setMark('idle');
           return;
         }
+        body = plan.body;
+        // Solo en memoria (no en el almacenamiento local): si se pierde la respuesta, el reintento manda lo mismo.
+        pendingImport.current = { reviewed, body };
       }
-      if (tracking === 'balance') {
-        await api(`/api/accounts/${target}`, { method: 'PATCH', body: JSON.stringify({ tracking: 'positions', ...(touchedCash ? { balance: pocket } : {}) }) });
-      } else if (touchedCash) {
-        await api(`/api/accounts/${target}`, { method: 'PATCH', body: JSON.stringify({ balance: pocket }) });
-      }
-      const book = await api<{ holdings: BookHolding[] }>('/api/holdings');
-      const mine = (book.holdings || []).filter((item) => String(item.accountId) === target);
-      let cashShift = 0;
-      const writePosition = async (line: WalletLine, amount: number) => {
-        const gain = line.gain.trim() ? readAmount(line.gain) : null;
-        const cost = gain != null && Number.isFinite(gain) ? Math.round((amount - gain) * 100) / 100 : null;
-        const found = holdingFor(mine, line.name);
-        const price = found?.unitMarketValue ?? 0;
-        const funded = (() => {
-          const arrivalNow = arrivalOf(line, mine, book.holdings || [], target);
-          if (arrivalNow?.kind !== 'buy') return '';
-          if (giftKeys[line.key] || cameFrom === 'new') return 'new';
-          return cameFrom && cameFrom !== target ? cameFrom : '';
-        })();
-        const takeElsewhere = async (spent: number) => {
-          if (funded === 'new' || !funded || !(spent > 0)) return;
-          const there = accounts.find((account) => account.id === target)?.name || '';
-          await api('/api/movements', {
-            method: 'POST',
-            body: JSON.stringify({
-              type: 'withdrawal',
-              date: madridDay(),
-              amount: spent,
-              currency: 'EUR',
-              description: there ? `${line.name.trim()} en ${there}` : line.name.trim(),
-              accountId: funded,
-              applyToBalances: true,
-              confirmDuplicate: true,
-            }),
-          });
-        };
-        if (found && (found.quoteSource === 'coingecko' || found.quoteSource === 'yahoo') && price > 0) {
-          // Con cotización en vivo la foto no pisa el precio. Si la diferencia es una bolsa tuya en otra cuenta, es un traspaso.
-          const nextQty = amount / price;
-          const extra = (nextQty - found.quantity) * price;
-          const noise = Math.max(1, amount * 0.005);
-          const costNow = found.costBasis ?? 0;
-          const homes = () => homesOf(book.holdings || [], found, target);
-          if (extra > noise) {
-            const delta = nextQty - found.quantity;
-            const home = homes()
-              .filter((item) => bagFits(delta, item.quantity, price))
-              .sort((a, b) => Math.abs(a.quantity - delta) - Math.abs(b.quantity - delta))[0];
-            if (!asNew && home) {
-              await postPass(home, found, home.quantity, home.quantity * price);
-              return;
-            }
-            const spent = cents(cost != null && cost - costNow > 0.5 ? cost - costNow : extra);
-            const quantity = nextQty - found.quantity;
-            if (funded) {
-              await api(`/api/holdings/${found._id}`, {
-                method: 'PATCH',
-                body: JSON.stringify({ buy: { at: madridMinute(), spentEur: spent, mode: 'manual', quantity: Number(quantity.toFixed(8)) } }),
-              });
-              await takeElsewhere(spent);
-              return;
-            }
-            if (await postTrade(target, found, 'buy', spent, quantity, found.name)) cashShift -= spent;
-            else {
-              await api(`/api/holdings/${found._id}`, {
-                method: 'PATCH',
-                body: JSON.stringify({ buy: { at: madridMinute(), spentEur: spent, mode: 'manual', quantity: Number(quantity.toFixed(8)) } }),
-              });
-            }
-          } else if (extra < -noise) {
-            const proceeds = -extra;
-            const gone = nextQty * price <= noise;
-            const cashed = touchedCash && cashUp >= proceeds * 0.5;
-            const home = !asNew && gone && !cashed ? [...homes()].sort((a, b) => b.quantity - a.quantity)[0] : undefined;
-            if (home) {
-              await postPass(found, home, found.quantity, found.quantity * price);
-              return;
-            }
-            if (!asNew && gone && !cashed) return;
-            const kept = found.quantity > 0 ? nextQty / found.quantity : 0;
-            const sold = cents(proceeds);
-            if (await postTrade(target, found, 'sell', sold, found.quantity - nextQty, found.name)) {
-              cashShift += sold;
-              if (cost != null) await api(`/api/holdings/${found._id}`, { method: 'PATCH', body: JSON.stringify({ costBasis: cost }) });
-            } else {
-              await api(`/api/holdings/${found._id}`, {
-                method: 'PATCH',
-                body: JSON.stringify({ quantity: Number(nextQty.toFixed(8)), costBasis: Math.round((cost ?? costNow * kept) * 100) / 100 }),
-              });
-            }
-          } else if (cost != null && Math.abs(cost - costNow) > 0.5) {
-            await api(`/api/holdings/${found._id}`, { method: 'PATCH', body: JSON.stringify({ costBasis: cost }) });
-          }
-          return;
-        }
-        if (found) {
-          const qty = found.quantity > 0 ? found.quantity : 1;
-          await api(`/api/holdings/${found._id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({
-              name: line.name.trim(),
-              assetClass: line.assetClass,
-              quantity: qty,
-              unitMarketValue: amount / qty,
-              ...(cost != null && cost >= 0 ? { costBasis: cost } : {}),
-            }),
-          });
-          return;
-        }
-        const ticker = line.assetClass === 'crypto' ? tickerOf(line.name) : null;
-        const coinId = ticker ? COINGECKO_ID[ticker] : undefined;
-        const live = coinId
-          ? (book.holdings || []).find((item) => item.quoteSource === 'coingecko' && (item.unitMarketValue ?? 0) > 0 && (tickerOf(item.name) === ticker || (item.symbol || '').toUpperCase() === ticker))
-          : undefined;
-        if (ticker && coinId && live?.unitMarketValue) {
-          const quantity = Number((amount / live.unitMarketValue).toFixed(8));
-          const home = homesByCode(book.holdings || [], ticker, target)
-            .filter((item) => bagFits(quantity, item.quantity, live.unitMarketValue || 0))
-            .sort((a, b) => Math.abs(a.quantity - quantity) - Math.abs(b.quantity - quantity))[0];
-          if (!asNew && home) {
-            const created = await api<{ holding: BookHolding }>('/api/holdings', {
-              method: 'POST',
-              body: JSON.stringify({
-                accountId: target,
-                name: line.name.trim(),
-                symbol: ticker,
-                assetClass: 'crypto',
-                currency: 'EUR',
-                quantity: 0,
-                quoteSource: 'coingecko',
-                quoteId: coinId,
-              }),
-            });
-            const dest = created.holding;
-            dest.accountId = String(dest.accountId);
-            book.holdings = [...(book.holdings || []), dest];
-            await postPass(home, dest, home.quantity, home.quantity * live.unitMarketValue);
-            return;
-          }
-          const spent = cents(cost != null && cost > 0 ? cost : amount);
-          if (funded) {
-            await api('/api/holdings', {
-              method: 'POST',
-              body: JSON.stringify({
-                accountId: target,
-                name: line.name.trim(),
-                symbol: ticker,
-                assetClass: 'crypto',
-                currency: 'EUR',
-                quoteSource: 'coingecko',
-                quoteId: coinId,
-                buy: { at: madridMinute(), spentEur: spent, mode: 'manual', quantity },
-              }),
-            });
-            await takeElsewhere(spent);
-            return;
-          }
-          const created = await api<{ holding: BookHolding }>('/api/holdings', {
-            method: 'POST',
-            body: JSON.stringify({
-              accountId: target,
-              name: line.name.trim(),
-              symbol: ticker,
-              assetClass: 'crypto',
-              currency: 'EUR',
-              quantity: 0,
-              quoteSource: 'coingecko',
-              quoteId: coinId,
-            }),
-          });
-          const bought = created.holding;
-          bought.accountId = String(bought.accountId);
-          await postTrade(target, bought, 'buy', spent, quantity, line.name.trim());
-          cashShift -= spent;
-          return;
-        }
-        const arrival = !asNew ? arrivalOf(line, mine, book.holdings || [], target) : null;
-        const spent = cents(cost != null && cost > 0 ? cost : amount);
-        if (arrival?.kind === 'pass') {
-          const created = await api<{ holding: BookHolding }>('/api/holdings', {
-            method: 'POST',
-            body: JSON.stringify({
-              accountId: target,
-              name: line.name.trim(),
-              symbol: ticker || '',
-              assetClass: line.assetClass,
-              currency: 'EUR',
-              quantity: 0,
-              unitMarketValue: arrival.home.quantity > 0 ? amount / arrival.home.quantity : amount,
-            }),
-          });
-          const dest = created.holding;
-          dest.accountId = String(dest.accountId);
-          book.holdings = [...(book.holdings || []), dest];
-          await postPass(arrival.home, dest, arrival.home.quantity, holdingWorth(arrival.home));
-          return;
-        }
-        if (funded) {
-          await api('/api/holdings', {
-            method: 'POST',
-            body: JSON.stringify({
-              accountId: target,
-              name: line.name.trim(),
-              symbol: ticker || '',
-              assetClass: line.assetClass,
-              currency: 'EUR',
-              quantity: 1,
-              unitMarketValue: amount,
-              ...(spent > 0 ? { costBasis: spent } : {}),
-            }),
-          });
-          await takeElsewhere(spent);
-          return;
-        }
-        const created = await api<{ holding: BookHolding }>('/api/holdings', {
-          method: 'POST',
-          body: JSON.stringify({
-            accountId: target,
-            name: line.name.trim(),
-            symbol: ticker || '',
-            assetClass: line.assetClass,
-            currency: 'EUR',
-            quantity: 0,
-            unitMarketValue: amount,
-          }),
-        });
-        const bought = created.holding;
-        bought.accountId = String(bought.accountId);
-        const moved = await postTrade(target, bought, 'buy', spent, 1, line.name.trim());
-        if (!moved) {
-          await api(`/api/holdings/${bought._id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ quantity: 1, unitMarketValue: amount, ...(spent > 0 ? { costBasis: spent } : {}) }),
-          });
-        }
-        cashShift -= spent;
-      };
-      for (const line of positions) await writePosition(line, readAmount(line.amount));
-      if (positions.length === 0 && touchedCash && pocket === 0) {
-        const live = mine.filter((item) => (item.quoteSource === 'coingecko' || item.quoteSource === 'yahoo') && item.quantity > 1e-8 && (item.unitMarketValue ?? 0) > 0);
-        const worth = live.reduce((sum, item) => sum + item.quantity * (item.unitMarketValue || 0), 0);
-        const cashed = worth > 0 && cashUp >= worth * 0.5;
-        for (const item of live) {
-          const value = item.quantity * (item.unitMarketValue || 0);
-          const home = [...homesOf(book.holdings || [], item, target)].sort((a, b) => b.quantity - a.quantity)[0];
-          if (!asNew && !cashed && home) await postPass(item, home, item.quantity, value);
-          else if ((cashed || asNew) && (await postTrade(target, item, 'sell', cents(value), item.quantity, item.name))) cashShift += cents(value);
-        }
-      }
-      let loose = 0;
-      for (const line of pulls) {
-        const amount = readAmount(line.amount);
-        const found = mine.find((item) => item.name.trim().toLowerCase() === line.name.trim().toLowerCase());
-        if (!found) {
-          loose += amount;
-          continue;
-        }
-        const qty = found.quantity > 0 ? found.quantity : 1;
-        const worth = (found.unitMarketValue || 0) * qty;
-        const next = Math.max(0, Math.round((worth + amount) * 100) / 100);
-        await api(`/api/holdings/${found._id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ name: line.name.trim(), assetClass: line.assetClass, quantity: qty, unitMarketValue: next / qty }),
-        });
-      }
-      if (loose !== 0 || cashShift !== 0) {
-        // Si la foto trae el efectivo, ese es el bueno; si no, las compras y ventas lo han movido ya.
-        const base = touchedCash ? pocket : pocket + cashShift;
-        const next = touchedCash ? Math.max(0, cents(base + loose)) : cents(base + loose);
-        await api(`/api/accounts/${target}`, { method: 'PATCH', body: JSON.stringify({ balance: next }) });
-      }
+      await api('/api/wallets/import', { method: 'POST', body: JSON.stringify(body), idempotencyKey: key });
+      walletIntent.settle();
+      pendingImport.current = null;
       setMark('ok');
       window.setTimeout(onSaved, 720);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se ha podido guardar.');
+      if (err instanceof ApiError && err.code === 'idempotency_mismatch') {
+        // Esta captura ya se envió antes (p. ej. antes de recargar) y no se sabe si se aplicó con estos datos:
+        // no se repite a ciegas.
+        walletIntent.settle();
+        pendingImport.current = null;
+        setError('Esta captura ya se había enviado. Revisa la cartera antes de guardarla otra vez.');
+      } else {
+        if (err instanceof ApiError && err.code === 'stale_capture') pendingImport.current = null;
+        setError(err instanceof Error ? err.message : 'No se ha podido guardar.');
+      }
       setMark('bad');
       window.setTimeout(() => setMark('idle'), 1100);
     }
