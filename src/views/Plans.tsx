@@ -1,3 +1,4 @@
+import { BalanceBadge } from '@/components/BalanceBadge';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, useLayoutEffect } from 'react';
 import { matchesSearch, useDockSearch } from '@/components/dock/dock-search';
 import { bindHold, HoldMenu, holdItemClass, placeMenu } from '@/components/HoldMenu';
@@ -1074,7 +1075,10 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
                 <ChevronLeft size={17} />
               </button>
               <div className="min-w-0 text-center">
-                <p data-flip-to="name" className="truncate text-[15px] font-semibold tracking-tight">{plan.name}</p>
+                <span className="flex min-w-0 items-center justify-center gap-1.5">
+                  <BalanceBadge />
+                  <p data-flip-to="name" className="truncate text-[15px] font-semibold tracking-tight">{plan.name}</p>
+                </span>
                 <p className="truncate text-[11px] font-semibold text-slate-400">{kindLabel(plan)}{linked[0] ? ` · ${linked[0].name}` : ''}</p>
               </div>
               <span className="justify-self-end rounded-full bg-slate-900/[0.05] px-2.5 py-1 text-[11px] font-semibold tabular-nums text-slate-500 dark:bg-white/10 dark:text-slate-300">

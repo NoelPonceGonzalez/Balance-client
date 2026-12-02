@@ -1,3 +1,4 @@
+import { BalanceBadge } from '@/components/BalanceBadge';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, Link2, Plus } from 'lucide-react';
@@ -403,6 +404,7 @@ export function TripPlan({
             <button type="button" onClick={onBack} className="grid h-7 w-7 place-items-center rounded-full text-slate-500 hover:bg-white/80" aria-label="Todos los planes">
               <ChevronLeft size={16} />
             </button>
+            <BalanceBadge className="h-5 w-5 rounded-[0.45rem]" />
             <span data-flip-to="name" className="truncate">{plan.name}</span>
             <span data-flip-to="value" className="shrink-0 text-base font-semibold text-slate-900 dark:text-white">{formatEur(split?.totalSpent || 0)}</span>
           </span>
