@@ -44,6 +44,8 @@ export interface CarteraItem {
   boughtOn?: string | null;
   /** Cantidad apuntada (para orientar en las hojas de compra y venta). */
   quantity?: number;
+  /** Extras: «No entra en el total» (se ve en la lista, no suma). */
+  excluded?: boolean;
 }
 
 export interface CarteraSide {
@@ -1145,7 +1147,9 @@ export function Wallets({ accounts, hidden, beat = 0, openId, paneSlot = null, o
   const portfolioTotal = investmentSides.reduce((sum, side) => sum + side.total, 0);
   const portfolioInvested = investmentSides.reduce((sum, side) => sum + (side.invested || 0), 0);
   const portfolioGain = investmentSides.reduce((sum, side) => sum + (side.gain || 0), 0);
-  const extraItems = current?.extras ? current.sides.flatMap((side) => side.items) : [];
+  // B032: lo que «no entra en el total» se lista pero no suma en el total ni en el coste de Extras.
+  const extraItems = current?.extras ? current.sides.flatMap((side) => side.items).filter((item) => !item.excluded) : [];
+  const extraListed = current?.extras ? current.sides.flatMap((side) => side.items) : [];
   const extraCost = extraItems.length > 0 && extraItems.every((item) => item.costEur != null) ? extraItems.reduce((sum, item) => sum + (item.costEur || 0), 0) : null;
   const groups: PageGroup[] = current?.extras
     ? []
@@ -1160,7 +1164,7 @@ export function Wallets({ accounts, hidden, beat = 0, openId, paneSlot = null, o
       ...groups.filter((group) => !catalog.some((section) => section.id === group.group)),
     ];
   const page: PageGroup | null = current?.extras
-    ? { group: 'extras', title: 'Total', total: extraItems.reduce((sum, item) => sum + item.eur, 0), invested: extraCost, gain: extraCost == null ? null : extraItems.reduce((sum, item) => sum + item.eur, 0) - extraCost, items: extraItems, icon: '', hint: '', empty: false }
+    ? { group: 'extras', title: 'Total', total: extraItems.reduce((sum, item) => sum + item.eur, 0), invested: extraCost, gain: extraCost == null ? null : extraItems.reduce((sum, item) => sum + item.eur, 0) - extraCost, items: extraListed, icon: '', hint: '', empty: false }
     : listed.find((group) => group.group === focus) || null;
   const pageSeriesKey = (() => {
     if (!page || page.empty || current?.extras) return null;

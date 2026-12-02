@@ -1,3 +1,4 @@
+import { extrasThatCount } from '@/lib/extras';
 import { cachedApi, peek } from '@/lib/query';
 import { captureFlip, playFlip } from '@/lib/flip';
 import { startTransition, forwardRef, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
@@ -876,8 +877,10 @@ function blankExtra(partial: Partial<ExtraDraft> = {}): ExtraDraft {
 }
 
 function extraWallet(items: { id: string; name: string; valueEur: number; costEur: number | null; imageUrl?: string; boughtOn?: string; track?: boolean; counts?: boolean }[]) {
-  const total = items.reduce((sum, item) => sum + item.valueEur, 0);
-  const tracked = items.filter((item) => item.track && item.costEur != null);
+  // B032: lo que «no entra en el total» se sigue viendo en la lista, pero no suma el valor ni la ganancia de Extras.
+  const counted = extrasThatCount(items);
+  const total = counted.reduce((sum, item) => sum + item.valueEur, 0);
+  const tracked = counted.filter((item) => item.track && item.costEur != null);
   const invested = tracked.reduce((sum, item) => sum + (item.costEur || 0), 0);
   const gain = tracked.length ? tracked.reduce((sum, item) => sum + item.valueEur - (item.costEur || 0), 0) : null;
   return {
@@ -899,7 +902,7 @@ function extraWallet(items: { id: string; name: string; valueEur: number; costEu
       total,
       invested: tracked.length ? invested : null,
       gain,
-      items: items.map((item) => ({ id: item.id, label: item.name, eur: item.valueEur, image: item.imageUrl || null, detail: extraDetail(item), costEur: item.costEur, boughtOn: item.boughtOn || null })),
+      items: items.map((item) => ({ id: item.id, label: item.name, eur: item.valueEur, image: item.imageUrl || null, detail: extraDetail(item), costEur: item.costEur, boughtOn: item.boughtOn || null, excluded: item.counts === false })),
     }],
   };
 }
@@ -1664,7 +1667,7 @@ export function Dashboard({ heroMs, home, books }: { heroMs: number; home: numbe
 
   const direction = data?.variation.available ? data.variation.amount ?? 0 : null;
   const totalClass = direction == null || direction === 0 ? 'text-slate-900 dark:text-white' : direction > 0 ? 'text-[#16c784]' : 'text-[#ea3943]';
-  const extraWealth = (data?.extras || []).filter((item) => item.counts !== false).reduce((sum, item) => sum + item.valueEur, 0);
+  const extraWealth = extrasThatCount(data?.extras || []).reduce((sum, item) => sum + item.valueEur, 0);
   const shownWorth = data ? data.netWorth.eur + (countExtras ? extraWealth : 0) : null;
   const paid = data ? data.accounts.reduce((sum, account) => sum + (account.parts || []).reduce((partSum, part) => partSum + (part.costEur != null && part.costEur > 0 ? part.costEur : 0), 0), 0) : 0;
   const paidBase = data && shownWorth != null && paid > 0 ? shownWorth - data.unrealized.eur : null;

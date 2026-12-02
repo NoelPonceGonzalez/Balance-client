@@ -45,7 +45,7 @@ test('solo las escrituras que el servidor reconoce por su clave se marcan como i
   assert.equal(idempotentWrite('POST', `/api/plans/${id}/gasto`), true);
   assert.equal(idempotentWrite('DELETE', `/api/plans/${id}/gasto/${id}`), true);
   assert.equal(idempotentWrite('POST', `/api/plans/${id}/gasto/${id}/aceptar`), true);
-  assert.equal(idempotentWrite('PATCH', `/api/plans/${id}/gasto/${id}`), false, 'editar un gasto no mueve dinero: sin reintento');
+  assert.equal(idempotentWrite('PATCH', `/api/plans/${id}/gasto/${id}`), true, 'B032: editar un gasto cargado mueve dinero')
   assert.equal(idempotentWrite('PATCH', `/api/holdings/${id}`), true, '3.D: el lote de una pieza suma');
   assert.equal(idempotentWrite('POST', '/api/holdings'), true);
   assert.equal(idempotentWrite('POST', '/api/accounts'), true);

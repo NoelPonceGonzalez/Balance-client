@@ -30,6 +30,8 @@ const IDEMPOTENT_WRITES: [string, RegExp][] = [
   ['POST', /^\/api\/extras$/],
   ['POST', /^\/api\/plans\/[a-f0-9]{24}\/gasto$/i],
   ['DELETE', /^\/api\/plans\/[a-f0-9]{24}\/gasto\/[a-f0-9]{24}$/i],
+  // B032: editar un gasto ya cargado cambia su movimiento y el saldo de quien pagó.
+  ['PATCH', /^\/api\/plans\/[a-f0-9]{24}\/gasto\/[a-f0-9]{24}$/i],
   ['POST', /^\/api\/plans\/[a-f0-9]{24}\/gasto\/[a-f0-9]{24}\/aceptar$/i],
 ];
 

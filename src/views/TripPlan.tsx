@@ -307,7 +307,10 @@ export function TripPlan({
       counts: draft.counts,
       splitAmong: draft.all ? [] : draft.among,
     });
-    if (draft.id) await api(`/api/plans/${docId(plan)}/gasto/${draft.id}`, { method: 'PATCH', body });
+    if (draft.id) {
+      await api(`/api/plans/${docId(plan)}/gasto/${draft.id}`, { method: 'PATCH', body, idempotencyKey: tripIntent.keyFor(['editar', docId(plan), draft.id, body]) });
+      tripIntent.settle();
+    }
     else {
       await api(`/api/plans/${docId(plan)}/gasto`, { method: 'POST', body, idempotencyKey: tripIntent.keyFor(['gasto', docId(plan), body]) });
       tripIntent.settle();

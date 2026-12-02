@@ -21,3 +21,8 @@ export const EXTRA_PLACES: ExtraPlace[] = [
 export function extraPlace(id: string | null | undefined): ExtraPlace | undefined {
   return EXTRA_PLACES.find((place) => place.id === id);
 }
+
+/** B032: un extra con «No entra en el total» se guarda y se enseña, pero no suma patrimonio, valor ni ganancia. */
+export function extrasThatCount<T extends { counts?: boolean }>(items: T[]): T[] {
+  return items.filter((item) => item.counts !== false);
+}
