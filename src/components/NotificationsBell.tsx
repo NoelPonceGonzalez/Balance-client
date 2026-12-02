@@ -9,6 +9,7 @@ import { formatAgo, formatPct } from '@/lib/format';
 import { groupNotices, noticeView, type NoticeView } from '@/lib/notification-view';
 import { skinArt, skinArtSteam } from '@/lib/skin-art';
 import { cn } from '@/lib/utils';
+import { Mark } from '@/components/Mark';
 import type { AppNotification } from '@/lib/types';
 
 function OfferThumb({ item }: { item: AppNotification }) {
@@ -278,9 +279,13 @@ export function NotificationsBell({ align = 'left', onDue, onPlan, onOffer, onLi
       transition={still ? { duration: 0 } : { duration: 0.34, ease: EASE_OUT }}
     >
       <div className="mb-1 flex items-center justify-between gap-2 px-1">
-        <div className="min-w-0">
-          <p className="font-black leading-tight">Avisos</p>
-          <p className="text-[11px] font-semibold text-slate-400">{unread > 0 ? `${unread} sin leer` : items.length ? 'Todo leído' : 'Nada nuevo'}</p>
+        {/* MACROFASE 03.5 (B): la marca oficial una sola vez, en la cabecera (como el icono de la app en un aviso del sistema). */}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-[0.6rem] bg-white text-black shadow-[0_0_0_1px_rgba(15,23,42,0.08)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.14)]"><Mark size={19} /></span>
+          <div className="min-w-0">
+            <p className="font-black leading-tight">Avisos</p>
+            <p className="text-[11px] font-semibold text-slate-400">{unread > 0 ? `${unread} sin leer` : items.length ? 'Todo leído' : 'Nada nuevo'}</p>
+          </div>
         </div>
         {unread > 0 && <button type="button" onClick={() => void markRead()} className="shrink-0 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-900 dark:bg-slate-900 dark:text-white">Marcar leídos</button>}
       </div>
@@ -293,7 +298,7 @@ export function NotificationsBell({ align = 'left', onDue, onPlan, onOffer, onLi
       <div className="max-h-[min(22rem,65vh)] overflow-y-auto overscroll-contain">
         {items.length === 0 && (
           <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
-            <span aria-hidden className="grid h-11 w-11 place-items-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-900 dark:text-slate-500"><Bell size={18} /></span>
+            <span aria-hidden className="grid h-11 w-11 place-items-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-900 dark:text-slate-500"><Mark size={22} /></span>
             <p className="text-sm font-bold text-slate-900 dark:text-white">Sin avisos por ahora</p>
             <p className="text-xs font-medium text-slate-500">Cada aviso es de una cosa distinta: un plan, un precio, una skin, una oferta o algo que puede mover lo que tienes.</p>
           </div>
