@@ -303,6 +303,8 @@ export interface MovementRow {
   fee?: number | null;
   applyToBalances: boolean;
   source: string;
+  /** 5.H.2: periodo informativo de un ingreso o gasto agrupado (la fecha contable es `date`). */
+  period?: { kind: 'week' | 'month' | 'custom'; from: string; to: string } | null;
 }
 
 export interface PlanEvent {

@@ -6,8 +6,9 @@ import { RowBones } from '@/components/Skeleton';
 import { cachedApi, cacheEpoch, onCacheReset, peek } from '@/lib/query';
 import { Field, Input, fieldClass } from '@/components/ui/Input';
 import { EntrySheet } from '@/components/EntrySheet';
+import { QuickEntrySheet } from '@/components/QuickEntrySheet';
 import { useShellActions } from '@/components/Shell';
-import { Download } from 'lucide-react';
+import { Download, Zap } from 'lucide-react';
 import { LimitOrders } from '@/components/LimitOrders';
 import { Modal } from '@/components/Modal';
 import { TaxReportPanel } from '@/components/TaxReportPanel';
@@ -17,6 +18,7 @@ import { loadMovementPages } from '@/lib/history';
 import { formatDay, formatEur, formatNumber } from '@/lib/format';
 import { TYPE_LABEL } from '@/lib/labels';
 import { moveFaces } from '@/lib/move-faces';
+import { periodTag, readPeriod, recentTemplates } from '@/lib/quick-entry';
 import { verbFromType } from '@/lib/verbs';
 import { flowIn, flowOut } from '@/lib/flow';
 import { captureFlip } from '@/lib/flip';
@@ -156,6 +158,8 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
   const [exportOpen, setExportOpen] = useState(false);
   const [taxYear, setTaxYear] = useState(initialYear);
   const [cut, setCut] = useState(false);
+  // 5.H: entrada rápida (false = cerrada; el rectángulo es el botón desde el que crece).
+  const [quick, setQuick] = useState<DOMRect | null | false>(false);
 
   const load = async () => {
     const key = filterKey(filters);
@@ -321,8 +325,9 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
   };
 
   const exportCsv = () => {
-    const header = ['fecha', 'tipo', 'importe', 'moneda', 'categoria', 'descripcion', 'cuenta', 'destino'];
-    const lines = sorted.map((row) => [row.date, kindOf(row), String(row.amount), row.currency, row.category, faces.get(docId(row))?.title || row.description, nameOf(row.accountId), nameOf(row.counterAccountId)].map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(';'));
+    // 5.H: «periodo» al final (columna nueva, las de antes no cambian de sitio). La fecha sigue siendo la contable.
+    const header = ['fecha', 'tipo', 'importe', 'moneda', 'categoria', 'descripcion', 'cuenta', 'destino', 'periodo'];
+    const lines = sorted.map((row) => [row.date, kindOf(row), String(row.amount), row.currency, row.category, faces.get(docId(row))?.title || row.description, nameOf(row.accountId), nameOf(row.counterAccountId), (() => { const span = readPeriod(row.period); return span ? `${span.from}/${span.to}` : ''; })()].map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(';'));
     const blob = new Blob(['\uFEFF', [header.join(';'), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -348,6 +353,10 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
           <button type="button" onClick={() => { setTaxYear(year || initialYear); setExportOpen(true); }} aria-label="Descargar movimientos" title="Descargar" className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-white/10">
             <Download size={18} aria-hidden />
             <span className="hidden sm:inline">Descargar</span>
+          </button>
+          <button type="button" onClick={(event) => setQuick(event.currentTarget.getBoundingClientRect())} aria-label="Entrada rápida" title="Entrada rápida" className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-200 active:bg-slate-100 dark:text-slate-200 dark:ring-white/15 dark:active:bg-white/10">
+            <Zap size={16} aria-hidden />
+            <span className="hidden sm:inline">Rápido</span>
           </button>
           <button type="button" onClick={() => { setEditing(null); setDuplicate(false); setFormMore(false); setDraft(emptyDraft(accounts[0] ? docId(accounts[0]) : '')); }} className="mr-1 rounded-full bg-slate-950 px-3.5 py-2 text-sm font-semibold text-white dark:bg-white dark:text-slate-950">Nuevo</button>
           {!embedded && actions}
@@ -436,7 +445,7 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
                       <span className="min-w-0 flex-1">
                         <span data-flip="name" className="block truncate text-[15px] font-semibold">{titleOf(row)}</span>
                         <span className="mt-0.5 block truncate text-[13px] font-medium text-slate-400">
-                          {many ? `${group.rows.length} apuntes · ${nameOf(row.accountId)}` : `${nameOf(row.accountId)} · ${kindOf(row)}${row.applyToBalances === false ? ' · guardado para la renta' : ''}`}
+                          {many ? `${group.rows.length} apuntes · ${nameOf(row.accountId)}` : `${nameOf(row.accountId)} · ${kindOf(row)}${(() => { const span = readPeriod(row.period); return span ? ` · ${periodTag(span)}` : ''; })()}${row.applyToBalances === false ? ' · guardado para la renta' : ''}`}
                         </span>
                       </span>
                       <span data-flip="value" className={cn('shrink-0 text-right text-[15px] font-semibold tabular-nums', toneOf(row))}>
@@ -481,6 +490,15 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
           </div>
         </Modal>
       )}
+      {quick !== false && (
+        <QuickEntrySheet
+          accounts={accounts.filter((account) => !account.archived).map((account) => ({ id: docId(account), name: account.name, kind: account.kind, tracking: account.tracking, currency: account.currency, balance: account.balance, pricedOn: account.balanceUpdatedAt || account.updatedAt || null, platform: account.platform || account.name }))}
+          recent={recentTemplates(rows)}
+          origin={quick}
+          onClose={() => setQuick(false)}
+          onSaved={load}
+        />
+      )}
       {draft && (
         <EntrySheet
           // B020: la cuenta archivada del propio movimiento sigue en la lista al editarlo; si no, la hoja caía en la primera.
@@ -520,7 +538,7 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
     setIdentity({
       logo: accountOf(row.accountId)?.platform || nameOf(row.accountId),
       title: titleOf(row),
-      caption: `${nameOf(row.accountId)} · ${formatDay(row.date)}`,
+      caption: `${nameOf(row.accountId)} · ${formatDay(row.date)}${(() => { const span = readPeriod(row.period); return span ? ` · ${periodTag(span)}` : ''; })()}`,
       amount: amount ?? `${prefix}${figureOf(row) || formatMove(row.amount, row.currency)}`,
       tone: toneOf(row),
     });
