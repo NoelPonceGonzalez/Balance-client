@@ -11,6 +11,8 @@ test('las categorías salen solo de los prefijos que ya escribe el motor', () =>
   assert.equal(noticeView(n('tracked:abc:1')).detail, 'Anuncio');
   assert.equal(noticeView(n('listing:w:1', 'down')).label, 'Alertas personales');
   assert.equal(noticeView(n('plan-due:p:expense:e', 'due')).label, 'Planes');
+  assert.equal(noticeView(n('smart:budget-over:b1:2026-12', 'due')).label, 'Inteligencia');
+  assert.equal(noticeView(n('smart:budget-over:b1:2026-12', 'due')).tone, 'neutral');
   assert.equal(noticeView(n('plan-auto:p:savings:2026-12-01', 'up')).label, 'Planes');
   assert.equal(noticeView(n('plan-inv:p:day:b:1', 'down')).label, 'Planes');
   assert.equal(noticeView(n('reparto:p', 'due')).label, 'Gastos compartidos');

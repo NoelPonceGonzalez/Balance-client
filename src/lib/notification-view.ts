@@ -9,10 +9,11 @@ import type { AppNotification } from './types';
  *   plan-due:/plan-auto:/plan-inv: → Planes
  *   reparto:/trip-remind:          → Gastos compartidos
  *   sin clave + «Orden límite ejecutada» → Órdenes internas
+ *   smart:                         → Inteligencia (avisos inteligentes, solo si el usuario los activó; MACROFASE 04)
  *   resto (clave de cotización)     → Mercado
  * «Actividad de cuenta» no existe en el motor actual, así que no se inventa.
  */
-export type NoticeCategory = 'market' | 'investment' | 'personal' | 'plan' | 'shared' | 'order';
+export type NoticeCategory = 'market' | 'investment' | 'personal' | 'plan' | 'shared' | 'order' | 'smart';
 
 export interface NoticeView {
   category: NoticeCategory;
@@ -31,6 +32,7 @@ export const CATEGORY_LABEL: Record<NoticeCategory, string> = {
   plan: 'Planes',
   shared: 'Gastos compartidos',
   order: 'Órdenes internas',
+  smart: 'Inteligencia',
 };
 
 const LIMIT_TITLE = 'Orden límite ejecutada';
@@ -42,6 +44,7 @@ function base(category: NoticeCategory, detail: string, item: Pick<AppNotificati
 
 export function noticeView(item: Pick<AppNotification, 'quoteKey' | 'direction' | 'title'>): NoticeView {
   const key = item.quoteKey || '';
+  if (key.startsWith('smart:')) return base('smart', 'Aviso inteligente', item, false);
   if (key.startsWith('reparto:') || key.startsWith('trip-remind:')) return base('shared', key.startsWith('trip-remind:') ? 'Recordatorio' : '', item, false);
   if (key.startsWith('plan-due:') || key.startsWith('plan-auto:') || key.startsWith('plan-inv:')) {
     return base('plan', key.startsWith('plan-inv:') ? 'Inversión del plan' : key.startsWith('plan-auto:') ? 'Hecho' : 'Pendiente', item, false);

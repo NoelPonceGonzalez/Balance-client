@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useEscapeLayer } from '@/lib/sheet';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeftRight, Bell, BellRing, Briefcase, CalendarClock, ChevronDown, ChevronRight, Newspaper, TrendingDown, TrendingUp, Users } from 'lucide-react';
+import { ArrowLeftRight, Bell, BellRing, Briefcase, CalendarClock, ChevronDown, ChevronRight, Lightbulb, Newspaper, TrendingDown, TrendingUp, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { activatePush } from '@/lib/device';
 import { formatAgo, formatPct } from '@/lib/format';
@@ -38,7 +38,9 @@ function NoticeIcon({ view }: { view: NoticeView }) {
           ? CalendarClock
           : view.category === 'shared'
             ? Users
-            : ArrowLeftRight;
+            : view.category === 'smart'
+              ? Lightbulb
+              : ArrowLeftRight;
   return (
     <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300">
       <Icon size={18} />
