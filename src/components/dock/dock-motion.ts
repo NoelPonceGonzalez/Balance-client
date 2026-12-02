@@ -33,10 +33,18 @@ export const NAV_SPRING = { stiffness: 80, damping: 15, mass: 1 };
 /** Duración aproximada del gesto del indicador (s), para que el contenido de la pantalla entre al mismo ritmo. */
 export const NAV_SECONDS = 0.5;
 /**
- * Separación / fusión: casi crítico (ζ ≈ 0,98), sin rebote ni frenazo final. D079 (petición del propietario: el
- * compactar/expandir se veía brusco): 230/30 llegaba al 90 % en ~0,26 s; ahora ~0,36 s y el 99 % en ~0,55 s.
+ * Separación / fusión (MACROFASE 03.5). Medido en el vídeo de referencia de Apple Music (docs/references/video,
+ * 30 fps, seguimiento de la carátula del mini reproductor): al compactar, el progreso por fotograma es
+ * 0 · 0,03 · 0,11 · 0,22 · 0,35 · 0,48 · 0,59 · 0,69 · 0,79 · 0,87 · 0,94 · 1 (0,37 s; arranque suave) y al expandir
+ * dura 0,40 s. El muelle anterior (130/22,4) arrancaba de golpe (6 % en el primer fotograma, 18 % en el segundo) y
+ * tardaba ~0,58 s en asentarse; el de antes (230/30), que se veía brusco, 9 % y 27 %.
+ * Ahora: muelle crítico (ω = 20 rad/s) con arranque suave de 50 ms (`lead`): 3 % en el primer fotograma, como la
+ * referencia; 90 % a 0,27 s, 98 % a 0,37 s y 99 % a 0,42 s, sin rebote. Para ir más lento o más rápido basta escalar
+ * `stiffness` (∝ 1/t²) y `damping` (∝ 1/t) juntos.
  */
-export const MORPH_SPRING = { stiffness: 130, damping: 22.4, mass: 1, restDelta: 0.0005, restSpeed: 0.002 };
+export const MORPH_SPRING = { stiffness: 400, damping: 40, mass: 1, lead: 0.05, restDelta: 0.0005, restSpeed: 0.002 };
+/** Muestras del progreso de la referencia al compactar, cada 1/30 s (para las pruebas; no las usa la animación). */
+export const REFERENCE_COLLAPSE = [0, 0.031, 0.108, 0.215, 0.346, 0.481, 0.588, 0.688, 0.785, 0.869, 0.942, 1];
 /** Pulsación física (la del dock aprobado). */
 export const PRESS_SPRING = { stiffness: 520, damping: 22, mass: 0.6 };
 
@@ -99,16 +107,19 @@ export function dockFrame(p: number, containerW: number, withSearch: boolean): D
  * Un muelle como curva CSS `linear()` y su duración (ms), para animaciones WAAPI que deben ir al ritmo del dock.
  * Se simula una vez (de 0 a 1) y se muestrea; sin soporte de `linear()`, una curva de salida suave.
  */
-export function springEase(conf: { stiffness: number; damping: number; mass: number }, samples = 48): { duration: number; easing: string } {
+export function springEase(conf: { stiffness: number; damping: number; mass: number; lead?: number }, samples = 48): { duration: number; easing: string } {
   const dt = 1 / 1000;
+  const lead = conf.lead && conf.lead > 0 ? conf.lead : 0;
   let x = 0;
   let v = 0;
+  let g = lead ? 0 : 1;
   const xs: number[] = [0];
   for (let ms = 1; ms <= 2000; ms += 1) {
-    v += ((-conf.stiffness * (x - 1) - conf.damping * v) / conf.mass) * dt;
+    if (lead) g += ((1 - g) / lead) * dt;
+    v += ((-conf.stiffness * (x - g) - conf.damping * v) / conf.mass) * dt;
     x += v * dt;
     xs.push(x);
-    if (Math.abs(x - 1) < 0.0015 && Math.abs(v) < 0.02) break;
+    if (Math.abs(x - 1) < 0.0015 && Math.abs(v) < 0.02 && Math.abs(g - 1) < 0.0015) break;
   }
   const duration = xs.length - 1;
   const points = Array.from({ length: samples + 1 }, (_, i) => {

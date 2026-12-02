@@ -527,7 +527,7 @@ export function Dock<S extends DockSection>({ section, onChange, onTicket, scrol
                               if (event.key === 'Escape') closeSearch();
                               if (event.key === 'Enter') inputRef.current?.blur();
                             }}
-                            className="dock-search min-w-0 flex-1 bg-transparent text-[17px] font-medium text-slate-900 outline-none placeholder:text-slate-500 dark:text-white dark:placeholder:text-slate-400"
+                            className="dock-search min-w-0 flex-1 bg-transparent text-[17px] font-medium text-slate-900 outline-none placeholder:text-slate-600 dark:text-white dark:placeholder:text-slate-300"
                           />
                           {query && (
                             <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => control?.setQuery('')} aria-label="Borrar búsqueda" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 dark:text-slate-300">

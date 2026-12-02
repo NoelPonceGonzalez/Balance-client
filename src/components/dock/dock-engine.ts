@@ -19,6 +19,13 @@ export interface SpringConf {
   mass: number;
   restDelta?: number;
   restSpeed?: number;
+  /**
+   * Arranque suave (MACROFASE 03.5), en segundos. El muelle no persigue el objetivo directamente sino una guía que
+   * llega a él con este retardo de primer orden: la fuerza nace en cero y crece, así que el movimiento empieza sin
+   * tirón (aceleración inicial nula) y el final sigue siendo el de un muelle. Al interrumpir, posición, velocidad y
+   * guía continúan desde su estado real. 0 o ausente: muelle clásico.
+   */
+  lead?: number;
 }
 
 /** Paso de muestreo de los fotogramas clave (ms): 120 Hz. Entre muestras el compositor interpola en línea recta. */
@@ -29,27 +36,30 @@ const MAX_GAP = 120;
 const DT = 1 / 1000;
 const MAX_MS = 2500;
 
-class Spring {
-  /** Posición (unidades) y velocidad (unidades/ms) cada milisegundo desde t0. */
+export class Spring {
+  /** Posición (unidades), velocidad (unidades/ms) y guía cada milisegundo desde t0. */
   private t0 = 0;
   private xs: Float64Array | null = null;
   private vs: Float64Array | null = null;
+  private gs: Float64Array | null = null;
   private resting: number;
+  private conf: SpringConf;
 
-  constructor(private conf: SpringConf, initial: number) {
+  constructor(conf: SpringConf, initial: number) {
+    this.conf = conf;
     this.resting = initial;
   }
 
-  /** Posición y velocidad (unidades/ms) en el instante t (ms, reloj de performance.now()). */
-  state(t: number): { x: number; v: number } {
-    const { xs, vs } = this;
-    if (!xs || !vs) return { x: this.resting, v: 0 };
+  /** Posición, velocidad (unidades/ms) y guía en el instante t (ms, reloj de performance.now()). */
+  state(t: number): { x: number; v: number; g: number } {
+    const { xs, vs, gs } = this;
+    if (!xs || !vs || !gs) return { x: this.resting, v: 0, g: this.resting };
     const at = t - this.t0;
-    if (at <= 0) return { x: xs[0], v: vs[0] };
+    if (at <= 0) return { x: xs[0], v: vs[0], g: gs[0] };
     const i = Math.floor(at);
-    if (i >= xs.length - 1) return { x: this.resting, v: 0 };
+    if (i >= xs.length - 1) return { x: this.resting, v: 0, g: this.resting };
     const k = at - i;
-    return { x: xs[i] + (xs[i + 1] - xs[i]) * k, v: vs[i] + (vs[i + 1] - vs[i]) * k };
+    return { x: xs[i] + (xs[i + 1] - xs[i]) * k, v: vs[i] + (vs[i + 1] - vs[i]) * k, g: gs[i] + (gs[i + 1] - gs[i]) * k };
   }
 
   /** Fin de la trayectoria actual (ms); 0 si está en reposo. */
@@ -68,33 +78,41 @@ class Spring {
 
   /** Nuevo objetivo desde el estado real en `now`. `jump`: sin animación (movimiento reducido). */
   retarget(target: number, now: number, jump = false) {
-    const { x, v } = this.state(now);
+    const { x, v, g } = this.state(now);
     this.resting = target;
-    if (jump || (Math.abs(x - target) < 1e-6 && Math.abs(v) < 1e-9)) {
+    if (jump || (Math.abs(x - target) < 1e-6 && Math.abs(v) < 1e-9 && Math.abs(g - target) < 1e-6)) {
       this.xs = null;
       this.vs = null;
+      this.gs = null;
       return;
     }
     const { stiffness: k, damping: c, mass: m } = this.conf;
+    const lead = this.conf.lead && this.conf.lead > 0 ? this.conf.lead : 0;
     const restDelta = this.conf.restDelta ?? 0.001;
     const restSpeed = this.conf.restSpeed ?? 0.01;
     const xs: number[] = [x];
     const vs: number[] = [v];
+    const gs: number[] = [lead ? g : target];
     let pos = x;
     let vel = v * 1000; // unidades/s
+    let guide = lead ? g : target;
     // Euler semiimplícito a 1 ms: estable y de sobra exacto para estos muelles.
     for (let ms = 1; ms <= MAX_MS; ms += 1) {
-      vel += ((-k * (pos - target) - c * vel) / m) * DT;
+      if (lead) guide += ((target - guide) / lead) * DT;
+      vel += ((-k * (pos - guide) - c * vel) / m) * DT;
       pos += vel * DT;
       xs.push(pos);
       vs.push(vel / 1000);
-      if (Math.abs(pos - target) < restDelta && Math.abs(vel) < restSpeed) break;
+      gs.push(guide);
+      if (Math.abs(pos - target) < restDelta && Math.abs(vel) < restSpeed && Math.abs(guide - target) < restDelta) break;
     }
     xs[xs.length - 1] = target;
     vs[vs.length - 1] = 0;
+    gs[gs.length - 1] = target;
     this.t0 = now;
     this.xs = Float64Array.from(xs);
     this.vs = Float64Array.from(vs);
+    this.gs = Float64Array.from(gs);
   }
 }
 

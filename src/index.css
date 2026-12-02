@@ -374,8 +374,11 @@ html.dark .quiet-bone {
    ambiental). Iconos y texto van en otra capa por encima, nítidos.
    ========================================================================== */
 :root {
-  --glass-tint: 255 255 255;            /* color base del cristal (RGB) */
-  --glass-opacity: 0.12;                /* 5–15 %: el contenido de detrás se ve */
+  /* MACROFASE 03.5: tinte gris neutro en vez de blanco. Medido en la referencia (Apple Music, iOS 26): sobre una
+     página blanca el cristal se lee como un gris muy claro (≈ 230/255) con el canto blanco, no como una pieza blanca;
+     sobre color deja pasar el color. Con blanco puro el dock era blanco sobre blanco y solo lo definía la sombra. */
+  --glass-tint: 186 188 196;            /* color base del cristal (RGB) */
+  --glass-opacity: 0.2;                 /* con refracción: el contenido de detrás se ve */
   --glass-blur: 3px;                    /* poco: la refracción tiene que notarse */
   --glass-saturation: 165%;
   --glass-brightness: 1.04;
@@ -383,10 +386,12 @@ html.dark .quiet-bone {
   --glass-highlight-opacity: 1;
   --glass-refraction-strength: 22;      /* px que se curva el fondo en el canto */
   --glass-dispersion: 0.1;              /* irisación del canto: 0 = ninguna */
-  --glass-shadow: 0 10px 28px -8px rgb(15 23 42 / 0.22), 0 2px 6px -1px rgb(15 23 42 / 0.1);
+  /* Sombra más ligera y un filo exterior de medio píxel: el cristal ya se define por su tinte y su canto. */
+  --glass-shadow: 0 8px 24px -10px rgb(15 23 42 / 0.18), 0 1px 4px -1px rgb(15 23 42 / 0.1), 0 0 0 0.5px rgb(15 23 42 / 0.07);
+  --glass-inner-glow: 0.12;             /* resplandor blanco interior del perímetro (antes 0,22: aspecto lechoso) */
   /* Sin refracción (Safari, Firefox): algo más de velo y desenfoque para que se lea bien. */
-  --glass-fallback-opacity: 0.32;
-  --glass-fallback-blur: 10px;
+  --glass-fallback-opacity: 0.34;
+  --glass-fallback-blur: 9px;
 }
 
 html.dark {
@@ -413,7 +418,7 @@ html.dark {
     inset 0 -1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.45)),
     /* grosor: banda clara por dentro del perímetro y algo de sombra en la base */
     inset 0 0 0 1px rgb(255 255 255 / calc(var(--glass-border-opacity) * 0.35)),
-    inset 0 0 14px 1px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.22)),
+    inset 0 0 14px 1px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * var(--glass-inner-glow))),
     inset 0 -10px 14px -12px rgb(15 23 42 / 0.18),
     var(--glass-shadow);
   transition: box-shadow 0.15s ease;
@@ -504,32 +509,45 @@ html.dark .glass-label span {
 }
 
 /*
- * Indicador de la pestaña activa: una lente de cristal propia dentro del dock.
- * Algo más densa que la barra (como en iOS), con canto iluminado y sombra interna.
+ * Indicador de la pestaña activa (MACROFASE 03.5): una zona más densa DENTRO del cristal, como la selección de la
+ * barra de pestañas de iOS 26 (en la referencia, ~15 % más oscura que la barra, sin canto propio ni sombra).
+ * Antes era una lente con su canto iluminado y su sombra exterior: se leía como un círculo gris puesto encima.
+ * Sin backdrop-filter propio: al deslizarse ya no obliga a recomponer otro fondo dentro del cristal.
  */
 .glass-indicator {
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.04) 60%),
-    rgb(120 120 128 / 0.16);
-  -webkit-backdrop-filter: saturate(1.5) brightness(0.97);
-  backdrop-filter: saturate(1.5) brightness(0.97);
+  background: rgb(60 60 67 / 0.13);
   box-shadow:
-    inset 0 1px 0.5px rgb(255 255 255 / 0.85),
-    inset 0 -1px 0.5px rgb(255 255 255 / 0.35),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.35),
-    inset 0 -6px 10px -8px rgb(15 23 42 / 0.18),
-    0 2px 8px -2px rgb(15 23 42 / 0.16);
+    inset 0 1px 1.5px rgb(15 23 42 / 0.1),
+    inset 0 -0.5px 0 rgb(255 255 255 / 0.55);
 }
 
 html.dark .glass-indicator {
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.03) 60%),
-    rgb(255 255 255 / 0.08);
+  background: rgb(255 255 255 / 0.16);
   box-shadow:
-    inset 0 1px 0.5px rgb(255 255 255 / 0.35),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.12),
-    inset 0 -6px 10px -8px rgb(0 0 0 / 0.5),
-    0 2px 8px -2px rgb(0 0 0 / 0.4);
+    inset 0 0.5px 0 rgb(255 255 255 / 0.22),
+    inset 0 -1px 1.5px rgb(0 0 0 / 0.25);
+}
+
+/* Más contraste (ajuste de accesibilidad): cristal más denso y filo visible; el contenido de detrás deja de competir. */
+@media (prefers-contrast: more) {
+  :root {
+    --glass-opacity: 0.72;
+    --glass-fallback-opacity: 0.8;
+    --glass-shadow: 0 8px 24px -10px rgb(15 23 42 / 0.3), 0 0 0 1px rgb(15 23 42 / 0.45);
+  }
+  html.dark {
+    --glass-opacity: 0.8;
+    --glass-fallback-opacity: 0.86;
+    --glass-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.5);
+  }
+  .glass-indicator { background: rgb(60 60 67 / 0.26); }
+  html.dark .glass-indicator { background: rgb(255 255 255 / 0.26); }
+}
+
+/* Navegadores sin backdrop-filter: mismo dock y mismo movimiento, con un cristal esmerilado casi opaco. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-fallback-opacity: 0.86; }
+  html.dark { --glass-fallback-opacity: 0.9; }
 }
 
 /* ───────── Resumen (F2) ─────────
