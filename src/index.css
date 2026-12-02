@@ -548,6 +548,124 @@ html.dark .dock-cam-fill {
     inset 0 -6px 8px -6px rgb(15 23 42 / 0.18);
 }
 
+/* Comparación en Ajustes. `now` es el cristal de arriba. Estas dos dejan ver más el fondo. */
+html[data-dock-look='now-clear'] {
+  --glass-opacity: 0.06;
+  --glass-fallback-opacity: 0.1;
+}
+html.dark[data-dock-look='now-clear'] {
+  --glass-opacity: 0.22;
+  --glass-fallback-opacity: 0.28;
+}
+
+/* El dock publicado (cliente e386b79): cristal blanco, lente de la pestaña y cámara negra. */
+html[data-dock-look='old'],
+html[data-dock-look='old-clear'] {
+  --glass-tint: 255 255 255;
+  --glass-opacity: 0.12;
+  --glass-blur: 3px;
+  --glass-saturation: 165%;
+  --glass-brightness: 1.04;
+  --glass-border-opacity: 0.6;
+  --glass-highlight-opacity: 1;
+  --glass-refraction-strength: 22;
+  --glass-lens-width: 0.42;
+  --glass-dispersion: 0.1;
+  --glass-shadow: 0 10px 28px -8px rgb(15 23 42 / 0.22), 0 2px 6px -1px rgb(15 23 42 / 0.1);
+  --glass-fallback-opacity: 0.32;
+  --glass-fallback-blur: 10px;
+}
+html.dark[data-dock-look='old'],
+html.dark[data-dock-look='old-clear'] {
+  --glass-tint: 18 20 26;
+  --glass-opacity: 0.22;
+  --glass-saturation: 150%;
+  --glass-brightness: 0.95;
+  --glass-border-opacity: 0.22;
+  --glass-highlight-opacity: 0.55;
+  --glass-dispersion: 0.08;
+  --glass-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35);
+  --glass-fallback-opacity: 0.5;
+}
+html[data-dock-look='old-clear'] {
+  --glass-opacity: 0.04;
+  --glass-fallback-opacity: 0.12;
+}
+html.dark[data-dock-look='old-clear'] {
+  --glass-opacity: 0.08;
+  --glass-fallback-opacity: 0.22;
+}
+html[data-dock-look='old'] .liquid-glass:not([data-part='optics']):not([data-part='velo']),
+html[data-dock-look='old-clear'] .liquid-glass:not([data-part='optics']):not([data-part='velo']) {
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.9)),
+    inset 0 -1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.45)),
+    inset 0 0 0 1px rgb(255 255 255 / calc(var(--glass-border-opacity) * 0.35)),
+    inset 0 0 14px 1px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.22)),
+    inset 0 -10px 14px -12px rgb(15 23 42 / 0.18),
+    var(--glass-shadow);
+}
+html.dark[data-dock-look='old'] .liquid-glass:not([data-part='optics']):not([data-part='velo']),
+html.dark[data-dock-look='old-clear'] .liquid-glass:not([data-part='optics']):not([data-part='velo']) {
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.55)),
+    inset 0 -1px 0.5px rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.2)),
+    inset 0 0 0 1px rgb(255 255 255 / calc(var(--glass-border-opacity) * 0.35)),
+    inset 0 0 14px 1px rgb(255 255 255 / 0.05),
+    inset 0 -10px 14px -12px rgb(0 0 0 / 0.5),
+    var(--glass-shadow);
+}
+html[data-dock-look='old'] .liquid-glass::before,
+html[data-dock-look='old-clear'] .liquid-glass::before {
+  background:
+    radial-gradient(38% 70% at 14% 0%, rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.42)), transparent 70%),
+    radial-gradient(30% 60% at 92% 100%, rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.18)), transparent 70%),
+    linear-gradient(180deg, rgb(255 255 255 / calc(var(--glass-highlight-opacity) * 0.1)), transparent 45%);
+}
+html[data-dock-look='old'] .liquid-glass::after,
+html[data-dock-look='old-clear'] .liquid-glass::after {
+  padding: 1.5px;
+  background:
+    radial-gradient(28% 120% at 6% 15%, rgb(255 255 255 / 1), transparent 70%),
+    radial-gradient(28% 120% at 94% 85%, rgb(255 255 255 / 0.85), transparent 70%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.18) 45%, rgb(255 255 255 / 0.4));
+}
+html[data-dock-look='old'] .glass-indicator,
+html[data-dock-look='old-clear'] .glass-indicator {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.04) 60%),
+    rgb(120 120 128 / 0.16);
+  -webkit-backdrop-filter: saturate(1.5) brightness(0.97);
+  backdrop-filter: saturate(1.5) brightness(0.97);
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.85),
+    inset 0 -1px 0.5px rgb(255 255 255 / 0.35),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.35),
+    inset 0 -6px 10px -8px rgb(15 23 42 / 0.18),
+    0 2px 8px -2px rgb(15 23 42 / 0.16);
+}
+html.dark[data-dock-look='old'] .glass-indicator,
+html.dark[data-dock-look='old-clear'] .glass-indicator {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.03) 60%),
+    rgb(255 255 255 / 0.08);
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.35),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.12),
+    inset 0 -6px 10px -8px rgb(0 0 0 / 0.5),
+    0 2px 8px -2px rgb(0 0 0 / 0.4);
+}
+html[data-dock-look='old'] .dock-cam-fill,
+html[data-dock-look='old-clear'] .dock-cam-fill {
+  background: #020617;
+  box-shadow: none;
+}
+html.dark[data-dock-look='old'] .dock-cam-fill,
+html.dark[data-dock-look='old-clear'] .dock-cam-fill {
+  background: #fff;
+  box-shadow: none;
+}
+
 /* Más contraste (ajuste de accesibilidad): cristal más denso y filo visible; el contenido de detrás deja de competir. */
 @media (prefers-contrast: more) {
   :root {

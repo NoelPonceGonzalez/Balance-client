@@ -8,6 +8,7 @@ import { Segmented } from '@/components/Segmented';
 import { Input } from '@/components/ui/Input';
 import { api } from '@/lib/api';
 import { activateCamera, activatePush, phoneStatus, type Gate } from '@/lib/device';
+import { DOCK_LOOKS, readDockLook, saveDockLook, type DockLook } from '@/lib/dock-look';
 import { cn } from '@/lib/utils';
 import type { User } from '@/lib/types';
 
@@ -92,6 +93,7 @@ export function Settings({
   const [csfloatKey, setCsfloatKey] = useState('');
   const [csfloatNote, setCsfloatNote] = useState('');
   const [codeOpen, setCodeOpen] = useState(false);
+  const [dockLook, setDockLook] = useState<DockLook>(readDockLook);
   const dirty = name.trim() !== user.name.trim() && name.trim().length > 0;
   const usernameClean = username.trim().toLowerCase();
   const usernameDirty = usernameClean.length > 0 && usernameClean !== (user.username || '').toLowerCase();
@@ -283,6 +285,34 @@ export function Settings({
             className="w-full [&>button]:flex-1"
           />
         </div>
+      </Group>
+
+      <Group title="Dock">
+        <div className="settings-list" role="radiogroup" aria-label="Dock">
+          {DOCK_LOOKS.map((look) => {
+            const on = dockLook === look.id;
+            return (
+              <button
+                key={look.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => {
+                  saveDockLook(look.id);
+                  setDockLook(look.id);
+                }}
+                className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-slate-100/80 dark:active:bg-white/[0.06]"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold">{look.label}</span>
+                  <span className="mt-0.5 block text-xs font-medium text-slate-400">{look.hint}</span>
+                </span>
+                <span aria-hidden className={cn('h-2.5 w-2.5 shrink-0 rounded-full', on ? 'bg-slate-950 dark:bg-white' : 'bg-slate-200 dark:bg-white/15')} />
+              </button>
+            );
+          })}
+        </div>
+        <p className="px-4 pb-4 text-xs font-medium leading-5 text-slate-400">El dock de abajo cambia al momento. Sirve para compararlos.</p>
       </Group>
 
       <Group title="Móvil">
