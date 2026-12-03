@@ -19,11 +19,13 @@ export interface AiStatus {
   plan: string;
   consent: boolean;
   consentVersion: string;
-  remaining: { dayUsd: number; monthUsd: number; runs: number };
+  /** MACROFASE 05 (J): sin dólares; el cupo en porcentaje va en `quota`. */
+  remaining: { runs: number };
+  quota?: { dayUsedPct: number; monthUsedPct: number; runsLeft: number; runsPerDay: number };
 }
 
 export interface AiSettings {
-  consent: { granted: boolean; at: string | null; version: string };
+  consent: { granted: boolean; at: string | null; version: string; providers?: string[]; needsRenewal?: boolean };
   includeShared: boolean;
   retentionDays: number;
   smart: { enabled: boolean; categories: string[]; maxPerDay: number; quietFrom: string; quietTo: string; digest: boolean; cooldownHours: number; enrich: boolean };

@@ -13,7 +13,9 @@ import type { AiSettings, AiStatus } from '@/components/intelligence/AssistantPa
 
 interface Fact { label: string; value: number | string | null; unit: 'EUR' | '%' | 'count' | 'months' | 'days' | 'date' | 'text' }
 interface ToolResult { tool: string; title: string; asOf: string; quality: 'complete' | 'partial' | 'estimated' | 'unknown'; basis: 'confirmed' | 'forecast' | 'mixed'; unknowns: string[]; facts: Fact[]; note?: string }
-interface Usage { calls: number; demoCalls: number; estimatedUsd: number; remaining: { dayUsd: number; monthUsd: number; runs: number } }
+interface Usage { calls: number; demoCalls: number; quota?: { dayUsedPct: number; monthUsedPct: number; runsLeft: number; runsPerDay: number }; renews?: { day: string; month: string }; remaining: { runs: number } }
+/** MACROFASE 05 (J): tu plan, sin precios ni costes internos. */
+interface PlanView { planLabel: string; status: 'active' | 'suspended'; until: string | null; capabilities: { key: string; label: string }[]; quota: { dayUsedPct: number; monthUsedPct: number; runsLeft: number; runsPerDay: number }; renews: { day: string; month: string }; unavailable: { feature: string; label: string; reason: string }[] }
 
 const NUM = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 const EUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
@@ -35,6 +37,7 @@ const MODE_TEXT: Record<AiStatus['mode'], string> = {
 export function OverviewPanel({ hidden, status, settings, onSettings }: { hidden: boolean; status: AiStatus; settings: AiSettings; onSettings: (next: AiSettings) => void }) {
   const [results, setResults] = useState<ToolResult[] | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
+  const [plan, setPlan] = useState<PlanView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -50,6 +53,11 @@ export function OverviewPanel({ hidden, status, settings, onSettings }: { hidden
       setUsage(await api<Usage>('/api/ai/usage'));
     } catch {
       setUsage(null);
+    }
+    try {
+      setPlan(await api<PlanView>('/api/ai/plan'));
+    } catch {
+      setPlan(null);
     }
   }, []);
 
@@ -98,14 +106,21 @@ export function OverviewPanel({ hidden, status, settings, onSettings }: { hidden
 
       <Section title="Ajustes de inteligencia">
         <div className="space-y-1 rounded-[22px] bg-slate-50 px-4 py-3 text-[13px] leading-snug text-slate-600 dark:bg-white/[0.05] dark:text-slate-300">
-          <p><strong className="text-slate-900 dark:text-white">{MODE_TEXT[status.mode]}.</strong> Plan: {status.plan === 'basic' ? 'básico' : status.plan}.</p>
+          <p><strong className="text-slate-900 dark:text-white">{MODE_TEXT[status.mode]}.</strong> Plan: {plan?.planLabel ?? (status.plan === 'basic' ? 'básico' : status.plan)}{plan?.status === 'suspended' ? ' (en pausa)' : ''}{plan?.until ? `, hasta el ${formatDay(plan.until)}` : ''}.</p>
           {usage && status.mode === 'live' && (
-            <p>Últimos 30 días: {usage.calls} consultas, {usage.estimatedUsd.toLocaleString('es-ES', { maximumFractionDigits: 4 })} $ estimados. Disponible hoy: {usage.remaining.runs} consultas.</p>
+            <p>Últimos 30 días: {usage.calls} consultas. Hoy has usado el {usage.quota?.dayUsedPct ?? 0} % de tu cupo diario y el {usage.quota?.monthUsedPct ?? 0} % del mensual; te quedan {usage.remaining.runs} consultas hoy.{usage.renews ? ` El cupo diario se renueva el ${new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(usage.renews.day))}.` : ''}</p>
+          )}
+          {plan && plan.capabilities.length > 0 && <p>Incluye: {plan.capabilities.map((row) => row.label).join(' · ')}.</p>}
+          {plan && plan.unavailable.length > 0 && (
+            <details>
+              <summary className="cursor-pointer font-semibold">No disponible ({plan.unavailable.length})</summary>
+              <ul className="mt-1 space-y-0.5">{plan.unavailable.map((row) => <li key={row.feature}>{row.label}: {row.reason}</li>)}</ul>
+            </details>
           )}
           {usage && status.mode === 'demo' && <p>Consultas de demostración (sin coste): {usage.demoCalls}.</p>}
         </div>
         <div className="mt-2 overflow-hidden rounded-[22px] bg-slate-50 dark:bg-white/[0.05]">
-          <RowSwitch id="ai-consent" label="Usar mis datos con el proveedor de IA" checked={settings.consent.granted} disabled={saving} onChange={(next) => { void save({ consent: next }); }} note="Resúmenes de cifras, sin contraseñas, números de cuenta ni documentos. Solo en modo real." />
+          <RowSwitch id="ai-consent" label="Usar mis datos con el proveedor de IA" checked={settings.consent.granted} disabled={saving} onChange={(next) => { void save({ consent: next }); }} note={settings.consent.needsRenewal ? 'Hay un proveedor de IA nuevo al que no diste permiso: hasta que lo renueves (apaga y enciende), tus datos no se le envían.' : `Resúmenes de cifras, sin contraseñas, números de cuenta ni documentos. Solo en modo real.${settings.consent.providers?.length ? ` Proveedores: ${settings.consent.providers.join(', ')}.` : ''}`} />
           <RowSwitch id="ai-shared-2" label="Incluir mi parte de los gastos compartidos" checked={settings.includeShared} disabled={saving} onChange={(next) => { void save({ includeShared: next }); }} />
           <RowSwitch id="ai-discovery" label="Permitir el descubrimiento de tipos de activo" checked={settings.discovery.granted} disabled={saving} onChange={(next) => { void save({ discovery: next }); }} note="Educación general sobre tipos de activo que no tienes. Nunca recomendaciones." />
           <div className="flex items-center justify-between gap-3 px-4 py-3">
