@@ -4,6 +4,7 @@
  * servidor: no hay texto de relleno ni animaciones que simulen pensar.
  */
 import { ApiError } from './api';
+import { freshToken } from './session';
 
 export interface AiSource {
   tool: string;
@@ -73,7 +74,7 @@ export async function askStream(
   options: { signal: AbortSignal; onEvent: (event: AskEvent) => void },
 ): Promise<void> {
   const headers = new Headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream' });
-  const token = localStorage.getItem('pat_token');
+  const token = await freshToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const gate = sessionStorage.getItem('pat_gate');
   if (gate) headers.set('X-Balance-Gate', gate);

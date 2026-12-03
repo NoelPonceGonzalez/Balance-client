@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock } from 'lucide-react';
 import { api, keepGate } from '@/lib/api';
+import { storeSession } from '@/lib/session';
 import type { User } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -44,11 +45,11 @@ export function PasswordReset({
     setLoading(true);
     setError('');
     try {
-      const data = await api<{ token: string; user: User; gate?: string }>('/api/auth/password/confirm', {
+      const data = await api<{ token: string; refreshToken?: string; user: User; gate?: string }>('/api/auth/password/confirm', {
         method: 'POST',
         body: JSON.stringify({ email: address.trim(), code: code.trim(), password }),
       });
-      localStorage.setItem('pat_token', data.token);
+      storeSession(data);
       keepGate(data.gate);
       onDone?.(data.user, data.token);
       setInfo('Contraseña cambiada.');

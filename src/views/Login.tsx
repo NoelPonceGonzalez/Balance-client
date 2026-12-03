@@ -7,6 +7,7 @@ import { PasswordReset } from '@/components/PasswordReset';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { api, keepGate } from '@/lib/api';
+import { storeSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import type { User as AppUser } from '@/lib/types';
 
@@ -34,8 +35,8 @@ export function LoginView({ onLogin }: { onLogin: (user: AppUser, token: string)
       }
       const path = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
       const body = mode === 'login' ? { login: typedLogin, password: typedPassword } : { name, username: username.trim(), email, password };
-      const data = await api<{ token: string; user: AppUser; gate?: string }>(path, { method: 'POST', body: JSON.stringify(body) });
-      localStorage.setItem('pat_token', data.token);
+      const data = await api<{ token: string; refreshToken?: string; user: AppUser; gate?: string }>(path, { method: 'POST', body: JSON.stringify(body) });
+      storeSession(data);
       keepGate(data.gate);
       onLogin(data.user, data.token);
     } catch (err) {

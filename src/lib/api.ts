@@ -1,4 +1,5 @@
 import { idempotentWrite, newIdempotencyKey } from './idempotency';
+import { hasRefresh, refreshSession, secondsLeft } from './session';
 
 export function keepGate(gate: string | undefined) {
   if (!gate) return;
@@ -79,7 +80,9 @@ async function apiOnce<T>(path: string, options: RequestInit): Promise<T> {
   }
 }
 
-async function apiRequest<T>(path: string, options: RequestInit): Promise<T> {
+async function apiRequest<T>(path: string, options: RequestInit, renewed = false): Promise<T> {
+  // MACROFASE 06 (B): con sesiones activadas en el servidor, renueva antes de que caduque (sin ellas, no hace nada).
+  if (!renewed && !path.startsWith('/api/auth/') && hasRefresh() && secondsLeft(localStorage.getItem('pat_token')) < 30) await refreshSession();
   const token = localStorage.getItem('pat_token');
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && options.body) headers.set('Content-Type', 'application/json');
@@ -99,6 +102,7 @@ async function apiRequest<T>(path: string, options: RequestInit): Promise<T> {
   if (method !== 'GET' && method !== 'HEAD') writeListeners.forEach((listener) => listener());
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (!renewed && data.code === 'expired' && hasRefresh() && (await refreshSession())) return apiRequest<T>(path, options, true);
     if (data.code === 'lock') {
       sessionStorage.removeItem('pat_gate');
       window.dispatchEvent(new Event('pat-lock'));

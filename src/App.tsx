@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Shell, type Section } from '@/components/Shell';
 import { api, ApiError } from '@/lib/api';
+import { clearSession, hasRefresh } from '@/lib/session';
 import { forgetWallets, loadWallets } from '@/lib/wallet-accounts';
 import { announcePushUser, disablePhonePush, dropStalePush } from '@/lib/push';
 import type { User } from '@/lib/types';
@@ -101,7 +102,7 @@ export default function App() {
         const status = err instanceof ApiError ? err.status : 0;
         if (status === 401 || status === 403) {
           void disablePhonePush().catch(() => undefined);
-          localStorage.removeItem('pat_token');
+          clearSession();
           setUser(null);
           setOffline(false);
         } else {
@@ -213,8 +214,10 @@ export default function App() {
 
   const logout = () => {
     void announcePushUser(null).catch(() => undefined);
-    void disablePhonePush().catch(() => undefined).finally(() => {
-      localStorage.removeItem('pat_token');
+    // MACROFASE 06 (B): con sesiones de dispositivo, la del servidor también se cierra (sin ellas no hay nada que cerrar).
+    const closing = hasRefresh() ? api('/api/auth/logout', { method: 'POST' }).catch(() => undefined) : Promise.resolve();
+    void Promise.all([closing, disablePhonePush().catch(() => undefined)]).finally(() => {
+      clearSession();
       sessionStorage.removeItem('pat_gate');
       sessionStorage.removeItem('pat_open');
       setOpened(false);

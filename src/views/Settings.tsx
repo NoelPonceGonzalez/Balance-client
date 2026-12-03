@@ -7,6 +7,7 @@ import { PlanOffer } from '@/components/PlanOffer';
 import { Segmented } from '@/components/Segmented';
 import { Input } from '@/components/ui/Input';
 import { api } from '@/lib/api';
+import { storeSession } from '@/lib/session';
 import { activateCamera, activatePush, phoneStatus, type Gate } from '@/lib/device';
 import { cn } from '@/lib/utils';
 import type { User } from '@/lib/types';
@@ -92,9 +93,24 @@ export function Settings({
   const [csfloatKey, setCsfloatKey] = useState('');
   const [csfloatNote, setCsfloatNote] = useState('');
   const [codeOpen, setCodeOpen] = useState(false);
+  const [othersNote, setOthersNote] = useState('');
   const dirty = name.trim() !== user.name.trim() && name.trim().length > 0;
   const usernameClean = username.trim().toLowerCase();
   const usernameDirty = usernameClean.length > 0 && usernameClean !== (user.username || '').toLowerCase();
+
+  // MACROFASE 06 (B.5): cierra todas las demás sesiones (sube la versión de sesión en el servidor); este dispositivo recibe un token nuevo.
+  const logoutOthers = async () => {
+    if (!window.confirm('Se cerrará Balance en tus otros móviles y ordenadores. Aquí sigues dentro.')) return;
+    setError('');
+    try {
+      const data = await api<{ token: string; refreshToken?: string; user: User }>('/api/auth/logout-all', { method: 'POST' });
+      storeSession(data);
+      onUser(data.user);
+      setOthersNote('Hecho: los demás dispositivos tendrán que volver a entrar.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se ha podido cerrar las otras sesiones.');
+    }
+  };
 
   const refreshDevice = () => {
     void phoneStatus().then((next) => {
@@ -374,6 +390,12 @@ export function Settings({
           </div>
           <Line label="Descargar copia" hint="Cuentas, piezas, movimientos y planes. Sin la contraseña." onClick={() => void download()} />
           <Line label="Privacidad" href="/privacidad.html" />
+          <Line
+            label="Cerrar sesión en otros dispositivos"
+            hint={othersNote || 'Aquí sigues dentro.'}
+            caret={false}
+            onClick={() => void logoutOthers()}
+          />
           <Line label="Cerrar sesión" caret={false} onClick={onLogout} />
         </div>
       </Group>
