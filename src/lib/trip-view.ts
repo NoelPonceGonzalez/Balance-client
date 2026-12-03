@@ -41,3 +41,19 @@ export function legendPeople<T extends TripViewPerson>(people: T[], userId: stri
   const shown = ranked.slice(0, max);
   return { shown, rest: people.length - shown.length };
 }
+
+/**
+ * M06.5.B (2): lo que cada persona tiene todavía pendiente en una liquidación, con signo (a recibir en positivo).
+ * No reparte nada: suma los pagos que el servidor dejó pactados y que aún no están confirmados. Sirve para no
+ * enseñar el saldo neto del reparto (ya pagado en parte) como si fuera lo que falta por pagar.
+ */
+export function pendingByPerson(settlements: { fromId: string; toId: string; amount: number; status: string }[] | undefined): Map<string, number> {
+  const cents = new Map<string, number>();
+  for (const row of settlements || []) {
+    if (row.status === 'confirmed' || !(row.amount > 0)) continue;
+    const value = Math.round(row.amount * 100);
+    cents.set(String(row.toId), (cents.get(String(row.toId)) || 0) + value);
+    cents.set(String(row.fromId), (cents.get(String(row.fromId)) || 0) - value);
+  }
+  return new Map([...cents].map(([id, value]) => [id, value / 100]));
+}

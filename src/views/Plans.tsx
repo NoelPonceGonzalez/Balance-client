@@ -1135,7 +1135,7 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
       {!ready && !plan && <PlanBones />}
       {ready && !selected && rows.length > 0 && (
         // M06.5: pestañas de texto con raya, como «General / Cartera» del Resumen, en vez de la pastilla ancha.
-        <div id="plan-filter" role="tablist" aria-label="Filtrar planes" className="flex items-center gap-6 border-b border-slate-200/70 dark:border-white/10">
+        <div id="plan-filter" role="tablist" aria-label="Filtrar planes" className="flex items-center gap-4 border-b border-slate-200/70 min-[360px]:gap-6 dark:border-white/10">
           {FILTERS.map((option) => {
             const count = option.id === 'all' ? rows.length : rows.filter((row) => (option.id === 'over') === row.over).length;
             const on = filter === option.id;
@@ -1146,7 +1146,7 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
                 role="tab"
                 aria-selected={on}
                 onClick={() => pickFilter(option.id)}
-                className={cn('relative -mb-px flex items-baseline gap-1.5 pb-2.5 pt-1 text-[15px] font-semibold transition-colors', on ? 'text-slate-950 dark:text-white' : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300')}
+                className={cn('relative -mb-px flex items-baseline gap-1.5 whitespace-nowrap pb-2.5 pt-1 text-[14px] font-semibold transition-colors min-[360px]:text-[15px]', on ? 'text-slate-950 dark:text-white' : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300')}
               >
                 {option.label}
                 <span className={cn('text-[12px] font-medium tabular-nums', on ? 'text-slate-400 dark:text-slate-500' : 'text-slate-300 dark:text-slate-600')}>{count}</span>
@@ -1192,6 +1192,7 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
                     split={item.split}
                     onMenu={(rect) => setCardMenu({ id, ...placeMenu(rect.left + rect.width / 2, rect.top), confirm: false })}
                     userId={userId}
+                    dense={listed.filter((row) => row.item.plan.kind === 'gastos').length >= 3}
                   />
                 </div>
               );

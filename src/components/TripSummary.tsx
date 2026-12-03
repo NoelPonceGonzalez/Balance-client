@@ -89,28 +89,31 @@ export function TripLegend({ people, userId, max = 4 }: { people: Person[]; user
  * Tabla del detalle: Participante · Pagado · Saldo, con lo que le toca a cada uno debajo del nombre.
  * El saldo positivo es dinero a recibir; el negativo, a pagar; en cero, en paz.
  */
-export function TripTable({ people, userId, onPerson }: { people: Person[]; userId: string; onPerson?: (id: string) => void }) {
+export function TripTable({ people, userId, onPerson, pending }: { people: Person[]; userId: string; onPerson?: (id: string) => void; /** En liquidación o completado: lo que falta por pagar a cada uno (pagos del servidor sin confirmar). */ pending?: Map<string, number> }) {
   const tones = tripTones(people, userId);
   const anyPot = people.some((person) => (person.contributed || 0) > CENT);
   return (
     <div role="table" aria-label="Aportaciones y saldos" className="mt-4">
-      <div role="row" className="grid grid-cols-[minmax(0,1fr)_auto_5.75rem] gap-x-3 px-1 pb-1.5 text-[11px] font-semibold text-slate-400">
+      <div role="row" className="grid grid-cols-[minmax(0,1fr)_auto_5.25rem] gap-x-2 px-1 pb-1.5 text-[11px] font-semibold text-slate-400 min-[360px]:grid-cols-[minmax(0,1fr)_auto_5.75rem] min-[360px]:gap-x-3">
         <span role="columnheader">Participante</span>
         <span role="columnheader" className="text-right">Pagado</span>
-        <span role="columnheader" className="text-right">Saldo</span>
+        <span role="columnheader" className="text-right">{pending ? 'Pendiente' : 'Saldo'}</span>
       </div>
       <div className="divide-y divide-slate-100 dark:divide-white/[0.08]">
         {people.map((person) => {
           const tone = tones.get(person.id);
-          const credit = person.net > CENT;
-          const debt = person.net < -CENT;
+          // En curso, el saldo del reparto. En liquidación, solo lo que queda por pagar: lo ya confirmado no cuenta.
+          const value = pending ? pending.get(person.id) || 0 : person.net;
+          const credit = value > CENT;
+          const debt = value < -CENT;
+          const rest = pending && Math.abs(person.net) > CENT ? 'Liquidado' : 'En paz';
           const Row = onPerson ? 'button' : 'div';
           return (
             <Row
               key={person.id}
               role="row"
               {...(onPerson ? { type: 'button' as const, onClick: () => onPerson(person.id) } : {})}
-              className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto_5.75rem] items-center gap-x-3 px-1 py-2.5 text-left', onPerson && 'rounded-xl transition-colors active:bg-slate-50 dark:active:bg-white/[0.04]')}
+              className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto_5.25rem] items-center gap-x-2 px-1 py-2.5 text-left min-[360px]:grid-cols-[minmax(0,1fr)_auto_5.75rem] min-[360px]:gap-x-3', onPerson && 'rounded-xl transition-colors active:bg-slate-50 dark:active:bg-white/[0.04]')}
             >
               <span role="cell" className="flex min-w-0 items-center gap-2.5">
                 <span aria-hidden className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold', tone?.you ? 'text-[var(--app-bg)]' : 'text-[#1c1c1e]')} style={{ background: tone?.fill }}>
@@ -123,9 +126,9 @@ export function TripTable({ people, userId, onPerson }: { people: Person[]; user
                   </span>
                 </span>
               </span>
-              <span role="cell" className="text-right text-[14px] font-medium tabular-nums text-slate-700 dark:text-slate-200">{formatEur(paidOf(person))}</span>
-              <span role="cell" className={cn('text-right text-[14px] font-semibold tabular-nums', credit ? 'text-[#12a56c] dark:text-[#3ddc97]' : debt ? 'text-[#d6323c] dark:text-[#ff6b72]' : 'text-slate-400')}>
-                {credit || debt ? signedEur(person.net, formatEur) : 'En paz'}
+              <span role="cell" className="text-right text-[13px] font-medium tabular-nums text-slate-700 min-[360px]:text-[14px] dark:text-slate-200">{formatEur(paidOf(person))}</span>
+              <span role="cell" className={cn('text-right text-[13px] font-semibold tabular-nums min-[360px]:text-[14px]', credit ? 'text-[#12a56c] dark:text-[#3ddc97]' : debt ? 'text-[#d6323c] dark:text-[#ff6b72]' : 'text-slate-400')}>
+                {credit || debt ? signedEur(value, formatEur) : rest}
               </span>
             </Row>
           );

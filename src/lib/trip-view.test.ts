@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { legendPeople, paidOf, signedEur, tripTones } from './trip-view.ts';
+import { legendPeople, paidOf, pendingByPerson, signedEur, tripTones } from './trip-view.ts';
 
 const eur = (v: number) => `${v.toFixed(2).replace('.', ',')} €`;
 // Referencia aprobada (sintética): 1.240 € entre cuatro, 310 € por persona.
@@ -47,4 +47,20 @@ test('leyenda: con grupos grandes salen tú y quienes más han pagado, y se dice
   const { shown, rest } = legendPeople(big, 'yo', 4);
   assert.deepEqual(shown.map((p) => p.id), ['yo', 'p1', 'p4', 'p3']);
   assert.equal(rest, 2);
+});
+
+test('M06.5.B: en liquidación, lo pendiente de cada uno sale de los pagos sin confirmar del servidor', () => {
+  const pending = pendingByPerson([
+    { fromId: 'ana', toId: 'yo', amount: 230, status: 'confirmed' },
+    { fromId: 'leo', toId: 'yo', amount: 230, status: 'awaiting_confirmation' },
+    { fromId: 'marcos', toId: 'yo', amount: 210.1, status: 'pending' },
+    { fromId: 'marcos', toId: 'nora', amount: 20.2, status: 'disputed' },
+  ]);
+  assert.equal(pending.get('yo'), 440.1);
+  assert.equal(pending.get('ana'), undefined, 'lo confirmado ya no está pendiente');
+  assert.equal(pending.get('leo'), -230);
+  assert.equal(pending.get('marcos'), -230.3);
+  assert.equal(pending.get('nora'), 20.2);
+  assert.equal([...pending.values()].reduce((a, b) => a + Math.round(b * 100), 0), 0, 'lo pendiente cuadra a cero');
+  assert.equal(pendingByPerson(undefined).size, 0);
 });

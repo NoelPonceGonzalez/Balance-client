@@ -16,6 +16,7 @@ import { checkSplit, partsFrom, type SplitMode } from '@/lib/together-view';
 import { TogetherSheet } from '@/components/TogetherSheet';
 import { PlanIcon } from '@/components/PlanIcon';
 import { TripAvatars, TripBar, TripLegend, TripTable, tripTones } from '@/components/TripSummary';
+import { pendingByPerson } from '@/lib/trip-view';
 
 type PayStatus = 'preview' | 'pending' | 'awaiting_confirmation' | 'confirmed' | 'disputed';
 
@@ -49,6 +50,7 @@ function toneClass(tone: TripTone): string {
 }
 
 function debtText(debt: TripDebt): string {
+  if (debt.status === 'confirmed') return debt.direction === 'pay' ? `Pagaste ${formatEur(debt.amount)} a ${debt.otherName}` : `${debt.otherName} te pagó ${formatEur(debt.amount)}`;
   return debt.direction === 'pay' ? `Pagas ${formatEur(debt.amount)} a ${debt.otherName}` : `${debt.otherName} te paga ${formatEur(debt.amount)}`;
 }
 
@@ -93,7 +95,7 @@ function Mark({ name, color, light = false }: { name: string; color: string; lig
   );
 }
 
-export function TripFace({ plan, split, onMenu, userId = '' }: { plan: PlanRow; split?: TripSplit; onMenu: (rect: DOMRect) => void; userId?: string }) {
+export function TripFace({ plan, split, onMenu, userId = '', dense = false }: { plan: PlanRow; split?: TripSplit; onMenu: (rect: DOMRect) => void; userId?: string; dense?: boolean }) {
   const people = split?.people || [];
   const phase = phaseOf(plan);
   // F.4.A: quién debe a quién, con los importes que ya calcula el servidor (no se recalcula aquí).
@@ -127,18 +129,22 @@ export function TripFace({ plan, split, onMenu, userId = '' }: { plan: PlanRow; 
       <span className="mt-1 block text-[11px] font-semibold text-slate-400">
         {people.length} {people.length === 1 ? 'participante' : 'participantes'} · {count} {count === 1 ? 'gasto' : 'gastos'}{phase === 'settling' ? ' · En liquidación' : phase === 'done' ? ' · Completado' : ''}
       </span>
-      <span data-flip="value" className="mt-3 block whitespace-nowrap text-[1.65rem] font-semibold leading-none tabular-nums tracking-tight">{formatEur(split?.totalSpent || 0)}</span>
-      {split?.budget && split.budget.budget > 0 && (
+      <span data-flip="value" className={cn('block whitespace-nowrap font-semibold leading-none tabular-nums tracking-tight', dense ? 'mt-2.5 text-[1.3rem]' : 'mt-3 text-[1.65rem]')}>{formatEur(split?.totalSpent || 0)}</span>
+      {!dense && split?.budget && split.budget.budget > 0 && (
         <span className={cn('mt-1.5 block text-[12px] font-medium', split.budget.left < -0.004 ? 'text-[#ea3943]' : 'text-slate-400')}>Quedan {formatEur(split.budget.left)} del presupuesto</span>
       )}
       {/* Con una sola persona no hay nada que repartir: sobra la barra. */}
       {people.length > 1 && (
         <>
-          <TripBar people={people} userId={userId} className="mt-4" />
-          <TripLegend people={people} userId={userId} />
+          <TripBar people={people} userId={userId} className={dense ? 'mt-3' : 'mt-4'} />
+          {/* M06.5.B (2): con muchos planes la leyenda se queda en el detalle; fuera, barra y situación. */}
+          {!dense && <TripLegend people={people} userId={userId} />}
         </>
       )}
-      <span className={cn('mt-3 block truncate text-[14px] font-semibold', toneClass(status.tone))}>{status.line}</span>
+      <span className={cn('flex items-baseline gap-2', dense ? 'mt-2.5' : 'mt-3')}>
+        <span className={cn('shrink-0 text-[14px] font-semibold', toneClass(status.tone))}>{status.line}</span>
+        {status.detail && <span className="min-w-0 truncate text-[12px] font-medium text-slate-400 dark:text-slate-500">{status.detail}</span>}
+      </span>
       {status.extra.length > 0 && <span className="mt-0.5 block truncate text-[12px] font-medium text-slate-500 dark:text-slate-400">{status.extra.join(' · ')}</span>}
     </>
   );
@@ -443,10 +449,11 @@ export function TripPlan({
         <p className="mt-3 text-[12px] font-medium text-slate-500 dark:text-slate-400">Gasto compartido</p>
         <p className="mt-1 text-[2rem] font-semibold leading-none tabular-nums tracking-tight"><span data-flip-to="value">{formatEur(split?.totalSpent || 0)}</span></p>
         {people.length > 0 && <TripBar people={people} userId={userId} className="mt-5" />}
-        {people.length > 0 && <TripTable people={people} userId={userId} onPerson={(id) => openPerson(id, 'pot')} />}
+        {people.length > 0 && <TripTable people={people} userId={userId} onPerson={(id) => openPerson(id, 'pot')} pending={phase === 'active' ? undefined : pendingByPerson(phase === 'done' ? [] : plan.settlements)} />}
         <div className="mt-4 border-t border-slate-100 pt-4 dark:border-white/[0.08]">
           <p className={cn('text-[1.15rem] font-semibold leading-tight', toneClass(myStatus.tone))}>{myStatus.line}</p>
-          {me && (
+          {myStatus.detail && <p className="mt-0.5 text-[13px] font-medium text-slate-500 dark:text-slate-400">{myStatus.detail}</p>}
+          {me && (split?.totalSpent || 0) > 0 && (
             <p className="mt-1 text-[12px] font-medium text-slate-500 dark:text-slate-400">
               Has pagado {formatEur((me.spent || 0) + (me.contributed || 0))} y te tocan {formatEur(me.share || 0)}.
             </p>
