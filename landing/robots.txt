@@ -1,0 +1,7 @@
+# MACROFASE 08 (D): borrador. La página pública no está publicada ni tiene dominio.
+# Al publicarla, sustituir DOMINIO-PENDIENTE y revisar qué rutas se indexan (la app no debe indexarse).
+User-agent: *
+Allow: /$
+Disallow: /api/
+Disallow: /preview/
+Sitemap: https://DOMINIO-PENDIENTE/sitemap.xml

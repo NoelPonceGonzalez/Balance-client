@@ -24,6 +24,18 @@ import { Onboarding, type FirstStep } from '@/components/commerce/Onboarding';
 import { DemoBanner } from '@/components/commerce/DemoBanner';
 import { demoActive, enterDemo, leaveDemo } from '@/lib/demo';
 
+/** MACROFASE 08 (E.4/D): «Probar con datos de ejemplo» desde la página pública (?demo=1). Se quita de la dirección. */
+function takeDemo(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('demo') === '1') {
+    try { sessionStorage.setItem('pat_demo', '1'); } catch { /* sin almacenamiento no hay modo de ejemplo */ }
+    params.delete('demo');
+    const rest = params.toString();
+    window.history.replaceState({}, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
+  }
+  return demoActive();
+}
+
 /** MACROFASE 08 (F.3): vuelta del checkout de prueba (?billing=sandbox&session=…). Se quita de la dirección. */
 function takeCheckout(): string | null {
   const params = new URLSearchParams(window.location.search);
@@ -70,7 +82,7 @@ export default function App() {
   const [opened, setOpened] = useState(() => sessionStorage.getItem('pat_open') === '1' && Boolean(sessionStorage.getItem('pat_gate')));
   const [opening, setOpening] = useState(false);
   const welcomed = useRef(false);
-  const [demo] = useState(demoActive);
+  const [demo] = useState(takeDemo);
   const [checkout, setCheckout] = useState<string | null>(takeCheckout);
   const [notice, setNotice] = useState('');
 

@@ -21,6 +21,7 @@ const catalog: Catalog = {
 };
 
 test('M08: precios con separador y anual expresado al mes con su ahorro', () => {
+  assert.equal(priceText(0), '0 €');
   assert.equal(priceText(599), '5,99 €');
   assert.equal(priceText(11990), '119,90 €');
   assert.equal(priceText(123456), '1.234,56 €');

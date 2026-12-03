@@ -102,7 +102,8 @@ const DAY = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', ye
 
 /** «5,99 €» a partir de céntimos (precio final, IVA incluido). */
 export function priceText(cents: number): string {
-  return EUROS.format(cents / 100).replace(/ | /g, ' ');
+  if (cents === 0) return '0 €';
+  return EUROS.format(cents / 100).replace(/\u00a0|\u202f/g, ' ');
 }
 
 export function dayText(iso: string | null | undefined): string {

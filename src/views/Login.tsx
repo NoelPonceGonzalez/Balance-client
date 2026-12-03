@@ -14,7 +14,7 @@ import type { User as AppUser } from '@/lib/types';
 
 // MACROFASE 08 (E.1/L): versión de las condiciones publicadas. Vacía mientras los textos jurídicos son borradores
 // (B058): entonces no se pide aceptarlas y solo se informa de la privacidad.
-const TERMS_VERSION = (import.meta.env.VITE_TERMS_VERSION as string | undefined) || '';
+const TERMS_VERSION = (import.meta.env?.VITE_TERMS_VERSION as string | undefined) || '';
 
 export function LoginView({ onLogin }: { onLogin: (user: AppUser, token: string) => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
