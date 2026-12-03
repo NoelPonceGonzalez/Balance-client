@@ -1238,7 +1238,7 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
                           const rect = event.currentTarget.getBoundingClientRect();
                           setCardMenu({ id, ...placeMenu(rect.left + rect.width / 2, rect.top), confirm: false });
                         }}
-                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate-400"
+                        className="tap-wide grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate-400"
                       >
                         <MoreHorizontal size={15} />
                       </button>
@@ -1287,7 +1287,7 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
                         const rect = event.currentTarget.getBoundingClientRect();
                         setCardMenu({ id, ...placeMenu(rect.left + rect.width / 2, rect.top), confirm: false });
                       }}
-                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate-400"
+                      className="tap-wide grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate-400"
                     >
                       <MoreHorizontal size={15} />
                     </button>
@@ -2403,7 +2403,7 @@ function PlanLine({ line, index, lifted, today, ahead, until, image, onMark, onO
         <button
           type="button"
           aria-label="Editar o eliminar"
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate-300"
+          className="tap-wide grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate-300"
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();

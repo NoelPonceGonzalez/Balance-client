@@ -40,7 +40,7 @@ export function LineRangeTabs({ value, onChange }: { value: LineRangeId; onChang
             type="button"
             aria-pressed={on}
             onClick={() => onChange(item.id)}
-            className={cn('whitespace-nowrap px-0.5 py-1 text-[13px] transition-colors sm:text-[15px]', on ? 'font-semibold text-slate-950 dark:text-white' : 'font-medium text-slate-300 dark:text-slate-600')}
+            className={cn('tap-tall whitespace-nowrap px-0.5 py-1 text-[13px] transition-colors sm:text-[15px]', on ? 'font-semibold text-slate-950 dark:text-white' : 'font-medium text-slate-300 dark:text-slate-600')}
           >
             {item.label}
           </button>

@@ -119,7 +119,7 @@ export function TripFace({ plan, split, onMenu, userId = '', dense = false }: { 
               event.stopPropagation();
               onMenu(event.currentTarget.getBoundingClientRect());
             }}
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate-400"
+            className="tap-wide grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate-400"
           >
             <span className="text-base leading-none">···</span>
           </button>
@@ -410,7 +410,7 @@ export function TripPlan({
       <div>
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs font-bold">
           <span className="inline-flex min-w-0 items-center gap-2 text-slate-500">
-            <button type="button" onClick={onBack} className="grid h-7 w-7 place-items-center rounded-full text-slate-500 hover:bg-white/80" aria-label="Todos los planes">
+            <button type="button" onClick={onBack} className="tap-wide grid h-7 w-7 place-items-center rounded-full text-slate-500 hover:bg-white/80" aria-label="Todos los planes">
               <ChevronLeft size={16} />
             </button>
             <BalanceBadge className="h-5 w-5 rounded-[0.45rem]" />
