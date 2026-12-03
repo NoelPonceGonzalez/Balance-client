@@ -2,6 +2,7 @@ import { InstallApp } from '@/components/InstallApp';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { AppLock } from '@/components/AppLock';
+import { ConfirmAsk } from '@/components/ConfirmAsk';
 import { PasswordReset } from '@/components/PasswordReset';
 import { PlanOffer } from '@/components/PlanOffer';
 import { Segmented } from '@/components/Segmented';
@@ -95,14 +96,16 @@ export function Settings({
   const [csfloatNote, setCsfloatNote] = useState('');
   const [codeOpen, setCodeOpen] = useState(false);
   const [othersNote, setOthersNote] = useState('');
+  const [othersAsk, setOthersAsk] = useState(false);
+  const [othersBusy, setOthersBusy] = useState(false);
   const dirty = name.trim() !== user.name.trim() && name.trim().length > 0;
   const usernameClean = username.trim().toLowerCase();
   const usernameDirty = usernameClean.length > 0 && usernameClean !== (user.username || '').toLowerCase();
 
   // MACROFASE 06 (B.5): cierra todas las demás sesiones (sube la versión de sesión en el servidor); este dispositivo recibe un token nuevo.
   const logoutOthers = async () => {
-    if (!window.confirm('Se cerrará Balance en tus otros móviles y ordenadores. Aquí sigues dentro.')) return;
     setError('');
+    setOthersBusy(true);
     try {
       // MACROFASE 06 (K): los demás dispositivos dejan también de recibir avisos; este conserva los suyos.
       const keepEndpoint = await currentPushEndpoint().catch(() => null);
@@ -112,6 +115,9 @@ export function Settings({
       setOthersNote('Hecho: los demás dispositivos tendrán que volver a entrar.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se ha podido cerrar las otras sesiones.');
+    } finally {
+      setOthersBusy(false);
+      setOthersAsk(false);
     }
   };
 
@@ -377,6 +383,26 @@ export function Settings({
         </div>
       </Group>
 
+      {/* M06.5 (I.8): las dos descargas, juntas y con nombres que no se confunden entre sí ni con los informes
+          (Finanzas › Informes). Son archivos que se generan aquí y se guardan en este dispositivo. */}
+      <Group title="Tus datos">
+        <div className="settings-list">
+          <Line label="Copia de tus finanzas" hint="Cuentas, piezas, movimientos y planes, en un archivo." onClick={() => void download()} />
+          <Line label="Todos tus datos personales" hint="Todo lo que Balance guarda de ti. Sin contraseñas ni claves." onClick={() => void download(true)} />
+        </div>
+      </Group>
+
+      {othersAsk && (
+        <ConfirmAsk
+          title="¿Cerrar las otras sesiones?"
+          text="Balance se cerrará en tus otros móviles y ordenadores, y dejarán de recibir avisos. Aquí sigues dentro."
+          confirm="Cerrar las otras sesiones"
+          busy={othersBusy}
+          onCancel={() => setOthersAsk(false)}
+          onConfirm={() => void logoutOthers()}
+        />
+      )}
+
       <Group title="Cuenta">
         <div className="settings-list">
           <Line label="Código de acceso" hint="Los 4 números al abrir." onClick={() => setCodeOpen(true)} />
@@ -393,14 +419,12 @@ export function Settings({
               </div>
             )}
           </div>
-          <Line label="Descargar copia" hint="Cuentas, piezas, movimientos y planes. Sin la contraseña." onClick={() => void download()} />
-          <Line label="Descargar todos mis datos" hint="Todo lo que Balance guarda de ti. Sin contraseñas ni claves." onClick={() => void download(true)} />
           <Line label="Privacidad" href="/privacidad.html" />
           <Line
             label="Cerrar sesión en otros dispositivos"
             hint={othersNote || 'Aquí sigues dentro.'}
             caret={false}
-            onClick={() => void logoutOthers()}
+            onClick={() => setOthersAsk(true)}
           />
           <Line label="Cerrar sesión" caret={false} onClick={onLogout} />
         </div>
