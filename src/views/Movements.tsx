@@ -8,7 +8,7 @@ import { Field, Input, fieldClass } from '@/components/ui/Input';
 import { EntrySheet } from '@/components/EntrySheet';
 import { QuickEntrySheet } from '@/components/QuickEntrySheet';
 import { useShellActions } from '@/components/Shell';
-import { Download, Zap } from 'lucide-react';
+import { Download, Plus, Zap } from 'lucide-react';
 import { LimitOrders } from '@/components/LimitOrders';
 import { Modal } from '@/components/Modal';
 import { TaxReportPanel } from '@/components/TaxReportPanel';
@@ -349,7 +349,7 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
   return (
     <div className={embedded ? 'space-y-4' : 'mx-auto max-w-3xl space-y-5'}>
       <div className={embedded ? 'flex items-center justify-between gap-3' : 'sticky -top-2 z-20 -mx-4 flex items-center justify-between gap-3 bg-[var(--app-bg)] px-4 py-2 md:-mx-8 md:px-8'}>
-        <h2 className={embedded ? 'text-lg font-semibold tracking-tight' : 'min-w-0 truncate text-[clamp(22px,6.2vw,28px)] font-semibold tracking-tight'}>Movimientos</h2>
+        <h2 className={embedded ? 'text-lg font-semibold tracking-tight' : 'min-w-0 truncate text-[clamp(20px,5.8vw,28px)] font-semibold tracking-tight'}>Movimientos</h2>
         <div className="flex shrink-0 items-center gap-1">
           <button type="button" onClick={() => { setTaxYear(year || initialYear); setExportOpen(true); }} aria-label="Descargar movimientos" title="Descargar" className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-white/10">
             <Download size={18} aria-hidden />
@@ -359,7 +359,7 @@ export function Movements({ embedded = false }: { embedded?: boolean } = {}) {
             <Zap size={16} aria-hidden />
             <span className="hidden sm:inline">Rápido</span>
           </button>
-          <button type="button" onClick={() => { setEditing(null); setDuplicate(false); setFormMore(false); setDraft(emptyDraft(accounts[0] ? docId(accounts[0]) : '')); }} className="mr-1 rounded-full bg-slate-950 px-3.5 py-2 text-sm font-semibold text-white dark:bg-white dark:text-slate-950">Nuevo</button>
+          <button type="button" onClick={() => { setEditing(null); setDuplicate(false); setFormMore(false); setDraft(emptyDraft(accounts[0] ? docId(accounts[0]) : '')); }} aria-label="Nuevo movimiento" className="mr-1 inline-flex min-h-9 min-w-9 items-center justify-center rounded-full bg-slate-950 px-2.5 py-2 text-sm font-semibold text-white min-[400px]:px-3.5 dark:bg-white dark:text-slate-950"><Plus size={17} aria-hidden className="min-[400px]:hidden" /><span className="hidden min-[400px]:inline">Nuevo</span></button>
           {!embedded && actions}
         </div>
       </div>

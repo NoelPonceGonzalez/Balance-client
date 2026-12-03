@@ -137,7 +137,7 @@ export function ReportView({ report, hidden, aiSummary }: { report: ReportConten
       </header>
       {report.meta.disclaimer && <Notice tone="warn">{report.meta.disclaimer}</Notice>}
       {(report.statements.length > 0 || aiSummary) && (
-        <div className="space-y-2 rounded-[22px] bg-slate-950 px-4 py-4 text-white dark:bg-white dark:text-slate-950">
+        <div className="space-y-2 rounded-[22px] bg-slate-100/80 px-4 py-4 text-slate-900 dark:bg-white/[0.06] dark:text-slate-100">
           <p className="text-[12px] font-semibold uppercase tracking-wide opacity-60">En resumen</p>
           {aiSummary && <p className="text-[15px] font-medium leading-snug">{hidden ? maskNumbers(aiSummary) : aiSummary}</p>}
           <ul className="space-y-1.5">
