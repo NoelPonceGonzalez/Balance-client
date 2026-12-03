@@ -340,7 +340,7 @@ function ReadyView({ ready, year, saving, saved, error, onDownload, onReset }: {
         <div className="rounded-[18px] bg-white px-3.5 py-3 ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10">
           <div className="text-[11px] font-semibold text-slate-400">Para otros años</div>
           <div className="mt-0.5 text-[17px] font-semibold tabular-nums tracking-tight">{formatEur(report.compensation.pending.reduce((sum, item) => sum + item.amount, 0))}</div>
-          <div className="truncate text-[11.5px] text-slate-400">
+          <div className="line-clamp-2 text-[11.5px] leading-snug text-slate-400">
             {report.compensation.pending.length ? `Pérdidas hasta ${Math.max(...report.compensation.pending.map((item) => item.until))}` : 'Sin pérdidas pendientes'}
           </div>
         </div>
@@ -402,7 +402,7 @@ function ReadyView({ ready, year, saving, saved, error, onDownload, onReset }: {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[14px] font-semibold">{title}</span>
-                <span className={cn('block truncate text-[12px] font-medium', primary ? 'opacity-60' : 'text-slate-500 dark:text-slate-400')}>{done ? `Descargado · Balance-Renta-${year}.${format === 'pdf' ? 'pdf' : format === 'csv' ? 'csv' : 'xlsx'}` : busy ? 'Preparando…' : note}</span>
+                <span className={cn('line-clamp-2 text-[12px] font-medium leading-snug', primary ? 'opacity-60' : 'text-slate-500 dark:text-slate-400')}>{done ? `Descargado · Balance-Renta-${year}.${format === 'pdf' ? 'pdf' : format === 'csv' ? 'csv' : 'xlsx'}` : busy ? 'Preparando…' : note}</span>
               </span>
               <Download className={cn('size-4 shrink-0', primary ? 'opacity-60' : 'text-slate-400')} />
             </motion.button>

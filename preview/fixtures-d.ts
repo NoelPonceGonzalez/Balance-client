@@ -246,6 +246,7 @@ export function previewResponseD(path: string, method: string, body: Record<stri
     if (route === '/api/finance/calendar') return calendar;
     if (route === '/api/finance/categories') return categories;
     if (route === '/api/planning') return planning;
+    if (route === '/api/auth/me') return { user: { id: 'preview', name: 'Vista previa', email: 'vista@previa.local', username: 'vista', theme: 'system' } };
     if (route === '/api/market/notifications' && new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('notices') === '1') return notifications;
     if (route === '/api/finance/quick-recent') return { movements: [] };
     if (route === '/api/imports') return imports;
