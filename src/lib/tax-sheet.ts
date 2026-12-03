@@ -3,6 +3,7 @@ import { EFFECT, type IncomeKind, type TaxReport } from './tax-report';
 import { brandMarkPng } from './brand-mark';
 import { ABROAD_LIMIT, KEY_LABEL, taxCriteria, taxDuties } from './tax-guide';
 import { annualSummary, NORMATIVE_FLAGS, qualityReview, reportMeta } from './tax-review';
+import { amountFormat } from './format';
 
 const EUR = '#,##0.00 "€"';
 const EUR_SIGNED = '+#,##0.00 "€";-#,##0.00 "€";0.00 "€"';
@@ -260,7 +261,7 @@ function summarySheet(report: TaxReport, owner: string, mark: Blob | null): Shee
   data.push(sectionTitle('Obligaciones y plazos', span));
   data.push(note('Lo que Hacienda puede pedirte por este ejercicio y si te toca según tus datos en Balance.', span));
   data.push(quietHeader(['Qué', 'Cuándo', null, 'Tu caso', null], [], { 1: 2, 3: 2 }));
-  for (const [what, when, mine] of taxDuties(report, (value) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(value))) {
+  for (const [what, when, mine] of taxDuties(report, (value) => amountFormat({ style: 'currency', currency: 'EUR' }).format(value))) {
     data.push(line([text(what, { wrap: true }), text(when, { wrap: true, columnSpan: 2, textColor: MUTED }), null, text(mine, { wrap: true, columnSpan: 2 }), null], Math.max(34, Math.ceil(mine.length / 42) * 15)));
   }
   data.push([], []);

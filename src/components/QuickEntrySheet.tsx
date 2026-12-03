@@ -15,7 +15,7 @@ import { CategoryHint } from '@/components/finance/CategoryHint';
 import type { SheetAccount } from '@/components/EntrySheet';
 import { api, ApiError } from '@/lib/api';
 import { growFrom } from '@/lib/flip';
-import { formatDay } from '@/lib/format';
+import { amountFormat, formatDay } from '@/lib/format';
 import { createIntent } from '@/lib/idempotency';
 import { CATEGORIES } from '@/lib/labels';
 import { budgetHint, pickable, type BudgetRow, type CategoryRow } from '@/lib/finance-view';
@@ -65,9 +65,9 @@ function money(value: number, currency: string): string {
   let format = MONEY.get(code);
   if (!format) {
     try {
-      format = new Intl.NumberFormat('es-ES', { style: 'currency', currency: code, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      format = amountFormat({ style: 'currency', currency: code, minimumFractionDigits: 2, maximumFractionDigits: 2 });
     } catch {
-      format = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      format = amountFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
     MONEY.set(code, format);
   }

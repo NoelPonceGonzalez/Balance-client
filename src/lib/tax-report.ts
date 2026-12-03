@@ -1,6 +1,7 @@
 import type { AccountRow, HoldingRow, MovementRow } from './types';
 import { TYPE_LABEL } from './labels';
 import { createPricer, type Pricer } from './tax-prices';
+import { amountFormat } from './format';
 
 export interface TaxHolding extends HoldingRow {
   buys?: { at: string; spentEur: number; quantity: number }[];
@@ -818,7 +819,7 @@ export async function buildTaxReport(
       };
     });
 
-  const euros = (value: number) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(value);
+  const euros = (value: number) => amountFormat({ style: 'currency', currency: 'EUR' }).format(value);
   let cryptoWash = 0;
   let cryptoWashCount = 0;
   for (const { item, at, left } of sold) {
@@ -889,7 +890,7 @@ export async function buildTaxReport(
   if (uncovered.length) {
     const extra = uncovered.reduce((sum, item) => sum + (item.quantity > 0 ? (item.proceeds * item.uncovered) / item.quantity : 0), 0);
     const assets = [...new Set(uncovered.map((item) => item.asset))].join(', ');
-    warnings.push(`${uncovered.length} ${uncovered.length === 1 ? 'transmisión lleva' : 'transmisiones llevan'} unidades sin compra apuntada antes (${assets}), con coste 0 €. Suman ${new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(extra)} de ganancia; suele ser interés de Earn que Binance suma sin apunte aparte.`);
+    warnings.push(`${uncovered.length} ${uncovered.length === 1 ? 'transmisión lleva' : 'transmisiones llevan'} unidades sin compra apuntada antes (${assets}), con coste 0 €. Suman ${amountFormat({ style: 'currency', currency: 'EUR' }).format(extra)} de ganancia; suele ser interés de Earn que Binance suma sin apunte aparte.`);
   }
   if (pricer.down) warnings.push('No se han podido leer los precios de Binance. Las operaciones que no traían euros salen a 0 € y hay que completarlas a mano.');
   else if (unpriced.size) warnings.push(`Precio histórico pendiente para ${[...unpriced].join(', ')}. Esas filas llevan 0 € y conviene completarlas a mano.`);

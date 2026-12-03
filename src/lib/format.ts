@@ -1,6 +1,24 @@
 // Fluidez: construir un Intl.NumberFormat/DateTimeFormat cuesta mucho más que usarlo, y estos se llamaban en cada render
 // (y en cada fotograma de las animaciones). Se crean una vez y se reutilizan: el texto que producen es el mismo.
-const EUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
+const AMOUNT = new Map<string, Intl.NumberFormat>();
+
+/**
+ * Formato de importes con separador de miles desde las cuatro cifras (1.240,00 €). En es-ES, Intl no agrupa los
+ * millares de cuatro cifras por defecto (1240,00 €); `useGrouping: 'always'` lo pide siempre. Solo cambia el texto:
+ * ni la precisión, ni el redondeo, ni el valor. Los formateadores se crean una vez por combinación y se reutilizan.
+ * En un motor antiguo que no conozca 'always' el valor se lee como «agrupar» y el texto queda como antes.
+ */
+export function amountFormat(options: Intl.NumberFormatOptions = {}): Intl.NumberFormat {
+  const key = JSON.stringify(options);
+  let format = AMOUNT.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat('es-ES', { ...options, useGrouping: 'always' as unknown as boolean });
+    AMOUNT.set(key, format);
+  }
+  return format;
+}
+
+const EUR = amountFormat({ style: 'currency', currency: 'EUR' });
 const PCT = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const DAY = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
 const PRICE = new Map<number, Intl.NumberFormat>();
@@ -9,7 +27,7 @@ const NUMBER = new Map<number, Intl.NumberFormat>();
 function priceFormat(digits: number): Intl.NumberFormat {
   let format = PRICE.get(digits);
   if (!format) {
-    format = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: digits });
+    format = amountFormat({ style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: digits });
     PRICE.set(digits, format);
   }
   return format;

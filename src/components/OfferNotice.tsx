@@ -490,7 +490,7 @@ export function OfferNotice({ focused = null, onFocusedClose }: { focused?: AppN
   const { name, below } = offerName(shown.title);
   const watchId = shown.quoteKey?.match(/^listing:([a-f0-9]{24}):/)?.[1] || '';
   const ceiling = ceilings[watchId];
-  const limit = ceiling != null ? ceiling.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : below;
+  const limit = ceiling != null ? formatEur(ceiling) : below;
   const when = saleMoment(shown);
   const price = shown.priceEur;
   const listing = listingId(shown.url);

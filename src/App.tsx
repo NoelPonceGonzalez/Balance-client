@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Shell, type Section } from '@/components/Shell';
 import { api, ApiError } from '@/lib/api';
 import { clearSession, hasRefresh } from '@/lib/session';
-import { forgetLaunch, lockHint, rememberLaunch, setChromeColor } from '@/lib/launch';
+import { forgetLaunch, rememberLaunch, setChromeColor } from '@/lib/launch';
 import { forgetWallets, loadWallets } from '@/lib/wallet-accounts';
 import { announcePushUser, disablePhonePush, dropStalePush } from '@/lib/push';
 import type { User } from '@/lib/types';
@@ -39,7 +39,6 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   // M06.5 (F.3): con sesión guardada y código activado, el teclado del código sale ya, mientras el servidor valida.
-  const [early] = useState(lockHint);
   const [offline, setOffline] = useState(false);
   const [section, setSection] = useState<Section>(savedSection);
   const [home, setHome] = useState(0);
@@ -198,6 +197,8 @@ export default function App() {
     if (!ready) return;
     if (!user) {
       forgetWallets();
+      // Sin conexión la sesión sigue guardada: se conserva el tema del arranque (no hay cambio de color).
+      if (offline) return;
       document.documentElement.classList.remove('dark');
       document.documentElement.classList.add('light');
       document.documentElement.style.colorScheme = 'light';
@@ -207,7 +208,7 @@ export default function App() {
     rememberLaunch(user);
     if (!bookOpen) return;
     void loadWallets().catch(() => undefined);
-  }, [user, bookOpen, ready]);
+  }, [user, bookOpen, ready, offline]);
 
   // Privacidad de los avisos (2026-11-27): el service worker sabe de quién es la sesión abierta y, sin sesión,
   // este navegador deja de estar suscrito aunque la baja del cierre de sesión no llegara.
@@ -239,13 +240,13 @@ export default function App() {
 
   useEffect(() => {
     // La pantalla de arranque se retira en cuanto hay algo de Balance que enseñar (sin tiempos mínimos).
-    if (!ready && !early) return;
+    if (!ready) return;
     const boot = document.getElementById('boot');
     if (!boot) return;
     boot.classList.add('is-done');
     const timer = window.setTimeout(() => boot.remove(), 240);
     return () => window.clearTimeout(timer);
-  }, [ready, early]);
+  }, [ready]);
 
   // Barra del sistema: color de la entrada mientras se ve el arranque, el acceso o el código; el de la app, dentro.
   const inside = Boolean(ready && user && bookLive);
@@ -258,18 +259,17 @@ export default function App() {
   useCameraPreload(Boolean(ready && user));
 
   if (!ready) {
-    // Mientras se valida la sesión: el código de acceso (si la cuenta lo tenía) o, si ya se ha metido, la llegada.
-    // No se enseña ningún dato: el código se comprueba en el servidor y, si la sesión no vale, se vuelve a la entrada.
-    if (!early) return null;
-    return opened ? <QuietLoad kind="screen" /> : <AppLock key="open" mode="open" onUser={setUser} onOpen={() => setOpened(true)} />;
+    // M06.5.B (1.2): mientras el servidor valida la sesión solo se ve el arranque de index.html (el logo, quieto).
+    // Ni el código de acceso ni ningún dato: si la sesión ha caducado se pasa directamente a la entrada.
+    return null;
   }
   if (offline && !user) {
     return (
-      <div className="grid h-dvh place-items-center bg-[#f6f3ee] px-6 text-[#1c1915]">
+      <div className="grid h-dvh place-items-center bg-white px-6 text-[#1c1915] dark:bg-black dark:text-[#f6f1e8]">
         <div className="max-w-sm">
           <h1 className="text-xl font-semibold tracking-tight">La sesión sigue guardada</h1>
           <p className="mt-2 text-sm leading-6 text-slate-500">No hay conexión con el servidor. Cuando vuelva, entras sin repetir la contraseña.</p>
-          <button type="button" onClick={restoreSession} className="mt-6 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white">
+          <button type="button" onClick={restoreSession} className="mt-6 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white dark:bg-white dark:text-slate-950">
             Reintentar
           </button>
         </div>

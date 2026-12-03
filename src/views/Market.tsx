@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/Input';
 import { useDockSearch } from '@/components/dock/dock-search';
 import { api } from '@/lib/api';
 import { activatePush } from '@/lib/device';
-import { formatAgo, formatDay, formatNumber, formatPct } from '@/lib/format';
+import { amountFormat, formatAgo, formatDay, formatNumber, formatPct } from '@/lib/format';
 import { marketDisplay, marketMark, marketMoney, marketReady, marketToEur, MarketCurrency, useMarketCode, useRescaleAmounts } from '@/lib/marketCurrency';
 import { glide, softSpring } from '@/lib/motion';
 import { springEase } from '@/components/dock/dock-motion';
@@ -131,7 +131,7 @@ function inPoints(externalId?: string | null, quoteKey?: string | null): boolean
 }
 
 function pointText(value: number): string {
-  return `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }).format(value)} pts`;
+  return `${amountFormat({ maximumFractionDigits: 2 }).format(value)} pts`;
 }
 
 

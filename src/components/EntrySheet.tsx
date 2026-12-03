@@ -16,7 +16,7 @@ import { PieceLogo } from '@/components/finance/PieceLogo';
 import { growFrom, playFlip } from '@/lib/flip';
 import { api, ApiError } from '@/lib/api';
 import { createIntent } from '@/lib/idempotency';
-import { formatDay, formatNumber } from '@/lib/format';
+import { amountFormat, formatDay, formatNumber } from '@/lib/format';
 import { CATEGORIES } from '@/lib/labels';
 import { FormProblem, saveErrorText } from '@/lib/save-feedback';
 import { adjustmentDirection, outTypeFor, verbNeedsPiece, verbsFor, type VerbId } from '@/lib/verbs';
@@ -107,9 +107,9 @@ function money(value: number, currency: string, digits = 2): string {
   let format = MONEY.get(key);
   if (!format) {
     try {
-      format = new Intl.NumberFormat('es-ES', { style: 'currency', currency: code, minimumFractionDigits: 2, maximumFractionDigits: digits });
+      format = amountFormat({ style: 'currency', currency: code, minimumFractionDigits: 2, maximumFractionDigits: digits });
     } catch {
-      format = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: digits });
+      format = amountFormat({ minimumFractionDigits: 2, maximumFractionDigits: digits });
     }
     MONEY.set(key, format);
   }

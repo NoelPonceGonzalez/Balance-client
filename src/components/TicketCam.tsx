@@ -7,7 +7,7 @@ import { modalPanelClass } from '@/components/Modal';
 import { DiscardAsk } from '@/components/DiscardAsk';
 import { concealCamera, flyPhoto, revealCamera } from '@/lib/camera-reveal';
 import { jelly, quickOut, softSpring } from '@/lib/motion';
-import { formatPct } from '@/lib/format';
+import { amountFormat, formatPct } from '@/lib/format';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { api, ApiError } from '@/lib/api';
 import { createIntent } from '@/lib/idempotency';
@@ -286,11 +286,11 @@ interface TicketLine {
 }
 
 function euros(value: number): string {
-  return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(value);
+  return amountFormat({ style: 'currency', currency: 'EUR' }).format(value);
 }
 
 function showAmount(value: number): string {
-  return new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+  return amountFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
 
 function coinTotal(value: number): string {

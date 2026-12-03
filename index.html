@@ -13,8 +13,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Balance" />
     <meta name="description" content="Tu dinero, junto en un solo sitio." />
-    <meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0c0b0a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
     <!-- M06.5 (F): pantalla de arranque de iOS al abrir la app instalada (una por tamaño de iPhone, clara y oscura).
          Sin ellas iOS enseña una pantalla en blanco hasta que carga la web. -->
@@ -39,21 +39,21 @@
     <style>
       /* M06.5 (F): un solo color de entrada (el mismo del manifest, del código de acceso y de la llegada), el logo
          oficial sin caja y sin animaciones. El tema lo fija /boot.js antes de pintar; sin él, manda el del sistema. */
-      html, body { margin: 0; background: #f6f3ee; }
+      html, body { margin: 0; background: #ffffff; }
       #boot {
         position: fixed;
         inset: 0;
         z-index: 100;
         display: grid;
         place-items: center;
-        background: #f6f3ee;
-        color: #1c1915;
+        background: #ffffff;
+        color: #000000;
       }
       #boot.is-done { opacity: 0; transition: opacity 220ms ease-out; pointer-events: none; }
       @media (prefers-color-scheme: dark) {
-        html:not(.light), html:not(.light) body, html:not(.light) #boot { background: #0c0b0a; color: #f6f1e8; }
+        html:not(.light), html:not(.light) body, html:not(.light) #boot { background: #000000; color: #ffffff; }
       }
-      html.dark, html.dark body, html.dark #boot { background: #0c0b0a; color: #f6f1e8; }
+      html.dark, html.dark body, html.dark #boot { background: #000000; color: #ffffff; }
       @media (prefers-reduced-motion: reduce) {
         #boot.is-done { transition: none; }
       }

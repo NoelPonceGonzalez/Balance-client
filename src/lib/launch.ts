@@ -1,23 +1,24 @@
 /**
- * MACROFASE 06.5 (F): arranque. Dos pistas locales, sin datos personales ni financieros, para pintar bien desde el
- * primer fotograma: el tema elegido (lo lee /boot.js antes de dibujar) y si la cuenta tiene código de acceso (para
- * enseñar el teclado del código mientras el servidor valida la sesión). Ninguna da acceso a nada: la sesión y el
- * código se siguen comprobando en el servidor, y si la sesión no vale se vuelve a la entrada.
+ * MACROFASE 06.5 (F) y 06.5.B (1.2): arranque. Una sola pista local, sin datos personales ni financieros, para pintar
+ * bien desde el primer fotograma: el tema elegido (lo lee /boot.js antes de dibujar). No da acceso a nada.
+ * El código de acceso ya no se adelanta: hasta que el servidor confirma que la sesión vale solo se ve el arranque,
+ * así una sesión caducada va directa a la entrada sin pasar por el teclado del código.
  */
 type Theme = 'light' | 'dark' | 'system';
 const THEME = 'pat_theme';
-const LOCK = 'pat_lock';
-export const ENTRY_COLOR = { light: '#f6f3ee', dark: '#0c0b0a' } as const;
+/** Pista retirada en M06.5.B: se borra si quedó guardada de una versión anterior. */
+const OLD_LOCK = 'pat_lock';
+/** Blanco puro en claro (fondo del icono oficial) y el negro de la app en oscuro: del arranque al Resumen sin cambio de color. */
+export const ENTRY_COLOR = { light: '#ffffff', dark: '#000000' } as const;
 export const APP_COLOR = { light: '#f2f2f7', dark: '#000000' } as const;
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const store = (): Store | null => (typeof localStorage === 'undefined' ? null : localStorage);
 
-export function rememberLaunch(user: { theme?: Theme; lock?: boolean | null }, storage: Store | null = store()): void {
+export function rememberLaunch(user: { theme?: Theme }, storage: Store | null = store()): void {
   try {
     storage?.setItem(THEME, user.theme || 'system');
-    if (user.lock === true) storage?.setItem(LOCK, '1');
-    else storage?.removeItem(LOCK);
+    storage?.removeItem(OLD_LOCK);
   } catch {
     /* almacenamiento lleno o bloqueado: el arranque sigue con el tema del sistema */
   }
@@ -26,18 +27,9 @@ export function rememberLaunch(user: { theme?: Theme; lock?: boolean | null }, s
 export function forgetLaunch(storage: Store | null = store()): void {
   try {
     storage?.removeItem(THEME);
-    storage?.removeItem(LOCK);
+    storage?.removeItem(OLD_LOCK);
   } catch {
     /* nada */
-  }
-}
-
-/** ¿Se puede enseñar ya el código de acceso? Solo con sesión guardada y código activado la última vez. */
-export function lockHint(storage: Store | null = store()): boolean {
-  try {
-    return Boolean(storage?.getItem('pat_token')) && storage?.getItem(LOCK) === '1';
-  } catch {
-    return false;
   }
 }
 

@@ -255,8 +255,8 @@ export function AppLock({
   const reduceMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const screen = (
-    <div data-lock-root className="fixed inset-0 z-[80] flex min-h-dvh flex-col overflow-hidden bg-[#f6f3ee] px-7 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(3.25rem,env(safe-area-inset-top))] text-[#1c1915] dark:bg-[#0c0b0a] dark:text-[#f6f1e8]">
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_top,rgba(255,252,246,0.95),transparent_70%)] dark:bg-[radial-gradient(ellipse_at_top,rgba(232,214,180,0.16),transparent_62%)]" />
+    <div data-lock-root className="fixed inset-0 z-[80] flex min-h-dvh flex-col overflow-hidden bg-white px-7 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(3.25rem,env(safe-area-inset-top))] text-[#1c1915] dark:bg-black dark:text-[#f6f1e8]">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-64 hidden dark:block dark:bg-[radial-gradient(ellipse_at_top,rgba(232,214,180,0.16),transparent_62%)]" />
       <div className={cn('relative flex min-h-0 flex-1 flex-col', passed && '[&_.lock-pad]:opacity-30')}>
         <motion.div layout className="flex items-center gap-3">
           <motion.div

@@ -22,7 +22,7 @@ import { findBrand } from '@/lib/brands';
 import { commodityOf, flagsFor, logoSources, providerSymbol, type CommodityId } from '@/lib/market-logos';
 import { cachedApi, peek } from '@/lib/query';
 import { captureFlip, playFlip } from '@/lib/flip';
-import { formatAgo, formatDay, formatNumber, formatPct } from '@/lib/format';
+import { amountFormat, formatAgo, formatDay, formatNumber, formatPct } from '@/lib/format';
 import { marketMoney } from '@/lib/marketCurrency';
 import { glide } from '@/lib/motion';
 import { cn } from '@/lib/utils';
@@ -37,7 +37,7 @@ export function stillMotion(): boolean {
 /** Precio para enseñar según lo que es: índice en puntos, divisa en tipo de cambio, bono en rentabilidad, el resto en dinero. */
 export function quoteAmount(kind: string, value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—';
-  if (kind === 'index') return formatNumber(value, 2);
+  if (kind === 'index') return amountFormat({ maximumFractionDigits: 2 }).format(value);
   if (kind === 'fx') return new Intl.NumberFormat('es-ES', { minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(value);
   if (kind === 'bond') return `${new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 3 }).format(value)} %`;
   return marketMoney(value);

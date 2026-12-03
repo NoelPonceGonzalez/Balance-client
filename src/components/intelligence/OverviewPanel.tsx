@@ -7,7 +7,7 @@ import { Notice, RowSwitch } from '@/components/finance/FormKit';
 import { Section } from '@/components/finance/Figures';
 import { api, ApiError } from '@/lib/api';
 import { maskNumbers, QUALITY_TEXT } from '@/lib/ai-stream';
-import { formatDay } from '@/lib/format';
+import { amountFormat, formatDay } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { AiSettings, AiStatus } from '@/components/intelligence/AssistantPanel';
 
@@ -18,7 +18,7 @@ interface Usage { calls: number; demoCalls: number; quota?: { dayUsedPct: number
 interface PlanView { planLabel: string; status: 'active' | 'suspended'; until: string | null; capabilities: { key: string; label: string }[]; quota: { dayUsedPct: number; monthUsedPct: number; runsLeft: number; runsPerDay: number }; renews: { day: string; month: string }; unavailable: { feature: string; label: string; reason: string }[] }
 
 const NUM = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
-const EUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
+const EUR = amountFormat({ style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
 
 export function factText(fact: Fact, hidden: boolean): string {
   if (fact.value == null) return 'sin dato';

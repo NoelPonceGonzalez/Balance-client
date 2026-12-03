@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
+import { amountFormat } from './format';
 
 export type MarketCode = 'EUR' | 'USD';
 
@@ -45,7 +46,7 @@ export function marketMoney(value: number | null | undefined): string {
   const key = `${currency}:${digits}`;
   let format = MONEY.get(key);
   if (!format) {
-    format = new Intl.NumberFormat('es-ES', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: digits });
+    format = amountFormat({ style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: digits });
     MONEY.set(key, format);
   }
   return format.format(shown);

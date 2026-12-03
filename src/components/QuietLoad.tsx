@@ -64,8 +64,7 @@ export function QuietLoad({ kind = 'page' }: { kind?: 'screen' | 'arrive' | 'pag
   if (kind === 'arrive') return <ArriveBones />;
   if (kind === 'screen') {
     return (
-      <div className="quiet-veil fixed inset-0 z-[70] grid place-items-center bg-[#f6f3ee] text-[#1c1915] dark:bg-[#0c0b0a] dark:text-[#f6f1e8]" role="status" aria-live="polite" aria-busy="true">
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_top,rgba(255,252,246,0.95),transparent_70%)] dark:bg-[radial-gradient(ellipse_at_top,rgba(232,214,180,0.16),transparent_62%)]" />
+      <div className="quiet-veil fixed inset-0 z-[70] grid place-items-center bg-white text-black dark:bg-black dark:text-white" role="status" aria-live="polite" aria-busy="true">
         {/* M06.5 (F.4): igual que el arranque de index.html: el logo oficial, sin caja y sin animación. */}
         <div className="relative text-center">
           <span className="sr-only">Cargando</span>

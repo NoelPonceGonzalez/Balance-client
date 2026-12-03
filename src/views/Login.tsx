@@ -47,7 +47,7 @@ export function LoginView({ onLogin }: { onLogin: (user: AppUser, token: string)
   };
 
   return (
-    <div className="auth-scroll relative bg-[#f6f3ee] text-slate-950">
+    <div className="auth-scroll relative bg-white text-slate-950">
       <div className="mx-auto flex min-h-full w-full max-w-[26rem] flex-col justify-center px-6 py-14">
         <div className="mb-10">
           <div className="mb-6 text-[#1c1915]">

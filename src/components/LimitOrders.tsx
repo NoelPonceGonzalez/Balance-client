@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { createIntent } from '@/lib/idempotency';
-import { formatAgo, formatEur, formatNumber, formatPct } from '@/lib/format';
+import { amountFormat, formatAgo, formatEur, formatNumber, formatPct } from '@/lib/format';
 import { saveErrorText } from '@/lib/save-feedback';
 import type { HoldingRow } from '@/lib/types';
 import { cn, docId } from '@/lib/utils';
@@ -45,7 +45,7 @@ function assetOf(holding: HoldingRow): Asset | null {
 
 function priceText(order: { limitPrice: number; limitCurrency: Currency }): string {
   const cents = Number.isInteger(order.limitPrice) ? 0 : 2;
-  return new Intl.NumberFormat('es-ES', { minimumFractionDigits: cents, maximumFractionDigits: 2 }).format(order.limitPrice) + (order.limitCurrency === 'USD' ? ' $' : ' €');
+  return amountFormat({ minimumFractionDigits: cents, maximumFractionDigits: 2 }).format(order.limitPrice) + (order.limitCurrency === 'USD' ? ' $' : ' €');
 }
 
 /**

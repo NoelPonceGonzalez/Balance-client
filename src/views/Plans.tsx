@@ -19,7 +19,7 @@ import { Input, fieldClass } from '@/components/ui/Input';
 import { api } from '@/lib/api';
 import { createIntent } from '@/lib/idempotency';
 import { jelly, quickOut, softSpring } from '@/lib/motion';
-import { formatDay, formatEur, formatSignedEur } from '@/lib/format';
+import { amountFormat, formatDay, formatEur, formatSignedEur } from '@/lib/format';
 import { planImageFileName, renderPlanPng } from '@/lib/plan-image';
 import { accountProducts } from '@/lib/products';
 import { flowClass, flowIn, flowOut } from '@/lib/flow';
@@ -1713,7 +1713,7 @@ function planStepBlock(step: PlanStep, draft: Draft, picked: boolean): string {
 
 function accountMoney(account: AccountRow): string {
   if (account.currency && account.currency !== 'EUR') {
-    return `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }).format(account.balance)} ${account.currency}`;
+    return `${amountFormat({ maximumFractionDigits: 2 }).format(account.balance)} ${account.currency}`;
   }
   return formatEur(account.balance);
 }

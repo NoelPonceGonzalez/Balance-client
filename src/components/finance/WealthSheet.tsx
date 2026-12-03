@@ -11,7 +11,7 @@ import { AmountField } from '@/components/finance/AmountField';
 import { ActionBar, FormGroup, Notice, RowDate, RowStatic, RowSwitch, RowText, VerbChips, type SaveState } from '@/components/finance/FormKit';
 import { CoverageNote, Line, MiniLine, Section, ShareBar, money, pct, signedMoney, tone, type Figure } from '@/components/finance/Figures';
 import { api, ApiError } from '@/lib/api';
-import { formatDay } from '@/lib/format';
+import { amountFormat, formatDay } from '@/lib/format';
 import { createIntent } from '@/lib/idempotency';
 import { localDay } from '@/lib/quick-entry';
 import { saveErrorText } from '@/lib/save-feedback';
@@ -353,7 +353,7 @@ function ItemDetail({ item, view, assets, hidden, onChanged, onArchived }: { ite
       <div className="space-y-1 px-1">
         <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">{view?.kindLabel || item.kind}{item.side === 'liability' ? ' · deuda pendiente' : ''}</p>
         <p className={cn('text-[30px] font-semibold leading-none tracking-tight tabular-nums', item.side === 'liability' && 'text-[#ea3943]')}>
-          {view?.value == null ? '—' : hidden ? '•••••' : `${item.side === 'liability' ? '−' : ''}${new Intl.NumberFormat('es-ES', { style: 'currency', currency: item.currency.length === 3 ? item.currency : 'EUR' }).format(view.value)}`}
+          {view?.value == null ? '—' : hidden ? '•••••' : `${item.side === 'liability' ? '−' : ''}${amountFormat({ style: 'currency', currency: item.currency.length === 3 ? item.currency : 'EUR' }).format(view.value)}`}
         </p>
         <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
           {ageText(view?.ageDays ?? null)}{view?.valuedOn ? ` (${formatDay(view.valuedOn)})` : ''}{item.currency !== 'EUR' ? ` · ${money(view?.eur ?? null, hidden)}` : ''}
@@ -383,7 +383,7 @@ function ItemDetail({ item, view, assets, hidden, onChanged, onArchived }: { ite
               <li key={entry.id} className="py-2.5">
                 <div className="flex items-center gap-3">
                   <span className="min-w-0 flex-1">
-                    <span className={cn('block text-[15px] font-semibold tabular-nums', !live && 'text-slate-400 line-through')}>{hidden ? '•••••' : `${entry.value.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}`}</span>
+                    <span className={cn('block text-[15px] font-semibold tabular-nums', !live && 'text-slate-400 line-through')}>{hidden ? '•••••' : `${amountFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(entry.value)} ${unit}`}</span>
                     <span className="block text-[13px] text-slate-500 dark:text-slate-400">{formatDay(entry.date)} · {valuationState(entry)}{entry.note ? ` · ${entry.note}` : ''}</span>
                   </span>
                   {live && (

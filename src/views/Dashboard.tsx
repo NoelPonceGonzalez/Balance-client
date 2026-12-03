@@ -14,7 +14,7 @@ import { Modal } from '@/components/Modal';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, fieldClass } from '@/components/ui/Input';
 import { api, ApiError } from '@/lib/api';
-import { formatDay, formatEur, formatNumber, formatPct, formatPrice, formatSignedEur } from '@/lib/format';
+import { amountFormat, formatDay, formatEur, formatNumber, formatPct, formatPrice, formatSignedEur } from '@/lib/format';
 import { PLATFORM_COLORS } from '@/lib/platform-colors';
 import { findPlatform } from '@/lib/platforms';
 import { accountProducts, KIND_LABEL, kindClass, kindFromClass, partSection, type ProductKind, type ProductSection } from '@/lib/products';
@@ -277,7 +277,7 @@ function useRise(target: number, play: boolean, duration = 1100, delay = 0, stic
   return value;
 }
 
-const RISING_EUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const RISING_EUR = amountFormat({ style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function formatRisingEur(value: number): string {
   return RISING_EUR.format(value);
