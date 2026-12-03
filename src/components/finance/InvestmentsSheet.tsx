@@ -157,7 +157,7 @@ export function InvestmentsSheet({ hidden, onClose }: { hidden: boolean; onClose
 
           <Section title="Rentabilidad">
             <div className="divide-y divide-slate-100 dark:divide-white/[0.08]">
-              <Line label="Ponderada por el dinero" detail={xirr.detail} value={xirr.value} valueClass={tone(totals.xirr.status === 'ok' ? totals.xirr.periodReturn : null)} />
+              <Line label="Ponderada por el dinero" detail={xirr.detail.replace('ponderada por el dinero (XIRR), ', 'XIRR · ')} value={xirr.value} valueClass={tone(totals.xirr.status === 'ok' ? totals.xirr.periodReturn : null)} />
               <Line label="Capital aportado neto" detail={`Entradas ${money(data.contributions.in, hidden)} · salidas ${money(data.contributions.out, hidden)}${data.contributions.complete ? '' : ' · incompleto'}`} value={money(data.contributions.net, hidden)} />
               <Line label="Coste de lo que tienes" detail={totals.openCostComplete ? 'Capital invertido en posiciones abiertas' : 'Solo posiciones con coste conocido'} value={money(totals.openCostEur, hidden)} />
               <Line label="Ventas" detail={totals.closedCostEur != null ? `Coste de lo vendido ${money(totals.closedCostEur, hidden)}` : 'Alguna venta sin coste conocido'} value={money(totals.salesEur, hidden)} />

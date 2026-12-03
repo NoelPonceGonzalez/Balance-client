@@ -28,3 +28,8 @@ html.dark {
    El primer dibujo es inmediato: nada espera a una animación. */
 .trip-seg { transition: flex-grow 420ms cubic-bezier(0.22, 1, 0.36, 1); }
 @media (prefers-reduced-motion: reduce) { .trip-seg { transition: none; } }
+
+/* M06.5.B (9): zona táctil de los enlaces de texto pequeños (Salir, Enlace, Grupo, Cambiar importe…). El texto no
+   cambia de tamaño ni de sitio: solo crece la zona que responde al dedo, hasta unos 36 px de alto. */
+.tap-wide { position: relative; }
+.tap-wide::after { content: ''; position: absolute; inset: -10px -6px; }

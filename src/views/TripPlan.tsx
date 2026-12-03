@@ -418,22 +418,22 @@ export function TripPlan({
           </span>
           <span className="flex shrink-0 items-center gap-3">
             {phase === 'active' && (
-              <button type="button" onClick={() => { if (leaveAsk) void leave(); else setLeaveAsk(true); }} className="text-[#ea3943]">
+              <button type="button" onClick={() => { if (leaveAsk) void leave(); else setLeaveAsk(true); }} className="tap-wide text-[#ea3943]">
                 {leaveAsk ? 'Confirmar' : 'Salir'}
               </button>
             )}
             {phase === 'active' && (
-              <button type="button" onClick={() => void share()} className="inline-flex items-center gap-1 text-slate-500">
+              <button type="button" onClick={() => void share()} className="tap-wide inline-flex items-center gap-1 text-slate-500">
                 <Link2 size={13} />
                 Enlace
               </button>
             )}
-            <button type="button" onClick={() => setGroupOpen(true)} className="text-slate-500">Grupo</button>
+            <button type="button" onClick={() => setGroupOpen(true)} className="tap-wide text-slate-500">Grupo</button>
             {owner && phase === 'active' && (
-              <button type="button" onClick={() => setFinishAsk(true)} className="text-slate-500">Finalizar</button>
+              <button type="button" onClick={() => setFinishAsk(true)} className="tap-wide text-slate-500">Finalizar</button>
             )}
             {owner && phase !== 'active' && (
-              <button type="button" onClick={() => setReopenAsk(true)} className="text-slate-500">Corregir</button>
+              <button type="button" onClick={() => setReopenAsk(true)} className="tap-wide text-slate-500">Corregir</button>
             )}
           </span>
         </div>

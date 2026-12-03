@@ -86,12 +86,13 @@ export function PlanningSheet({ hidden = false, onClose }: { hidden?: boolean; o
               {data.goals.map((goal) => (
                 <li key={goal.id} className="py-2">
                   <button type="button" onClick={() => setOpen(open === goal.id ? null : goal.id)} className="w-full space-y-1.5 text-left">
-                    <span className="flex items-baseline justify-between gap-3">
-                      <span className="min-w-0 truncate text-[15px] font-semibold">{goal.name}<span className="ml-1.5 text-[12px] font-medium text-slate-400">· {goal.label}{goal.shared ? ' · compartido' : ''}</span></span>
-                      <span className="shrink-0 text-[14px] tabular-nums text-slate-500 dark:text-slate-400">{money(goal.progress.accumulated, hidden)} de {money(goal.targetAmount, hidden)}</span>
-                    </span>
+                    {/* M06.5.B (4): el nombre, entero en su línea; los importes bajan junto al estado (antes lo cortaban). */}
+                    <span className="block truncate text-[15px] font-semibold">{goal.name}<span className="ml-1.5 text-[12px] font-medium text-slate-400">· {goal.label}{goal.shared ? ' · compartido' : ''}</span></span>
                     <ShareBar share={goal.progress.pct} />
-                    <span className={cn('block text-[12px] font-semibold', STATE_TONE[goal.progress.state])}>{STATE_TEXT[goal.progress.state]}{goal.progress.pct != null ? ` · ${pct(goal.progress.pct)}` : ''}</span>
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      <span className={cn('text-[12px] font-semibold', STATE_TONE[goal.progress.state])}>{STATE_TEXT[goal.progress.state]}{goal.progress.pct != null ? ` · ${pct(goal.progress.pct)}` : ''}</span>
+                      <span className="text-[13px] tabular-nums text-slate-500 dark:text-slate-400">{money(goal.progress.accumulated, hidden)} de {money(goal.targetAmount, hidden)}</span>
+                    </span>
                   </button>
                   {open === goal.id && <GoalDetail goal={goal} hidden={hidden} onChanged={load} />}
                 </li>
@@ -101,7 +102,7 @@ export function PlanningSheet({ hidden = false, onClose }: { hidden?: boolean; o
           </Section>
 
           {data.emergency.map((fund) => (
-            <Section key={fund.id} title={`Fondo de emergencia · ${fund.name}`}>
+            <Section key={fund.id} title={fund.name.trim().toLowerCase() === 'fondo de emergencia' ? 'Fondo de emergencia' : `Fondo de emergencia · ${fund.name}`}>
               <div className="divide-y divide-slate-100 dark:divide-white/[0.08]">
                 <Line label="Fondo actual" detail={fund.linkedAccounts ? 'Saldo de las cuentas vinculadas' : 'Saldo escrito en el plan'} value={money(fund.current, hidden)} />
                 <Line label="Objetivo" detail={fund.mode === 'months' ? 'Meses de gasto esencial' : 'Importe escrito'} value={money(fund.target, hidden)} />

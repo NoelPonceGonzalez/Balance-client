@@ -61,37 +61,72 @@ function plan(id: string, name: string, kind: string, opening: number, monthly: 
   };
 }
 
+/**
+ * M06.5: planes compartidos sintéticos. «Viaje a Italia» reproduce la referencia aprobada (4 personas, 12 gastos,
+ * 1.240 €, a partes iguales). Los demás cubren estados: dos personas en paz, grupo grande con repartos desiguales,
+ * sin gastos, y uno ya liquidado. Los importes de `split` son los que daría el servidor; el cliente solo los dibuja.
+ */
+const member = (userId: string, name: string, contributed = 0) => ({ userId, name, color: '#888888', contributed });
+const tripBase = { kind: 'gastos', openingBalance: 0, startDate: dayOffset(-20), targetAmount: 0, targetDate: dayOffset(40), monthlySavings: 0, linkedAccountIds: [], manualRealBalance: null, recurring: [], plannedExpenses: [], incomes: [], scenarios: [], settlements: [], tripActivity: [] };
+const italyPaid: [string, string, number][] = [
+  ['Vuelos', 'preview', 240], ['Apartamento en Roma', 'preview', 180], ['Coche de alquiler', 'u-marcos', 190], ['Cena en Trastevere', 'u-marcos', 150],
+  ['Entradas al Coliseo', 'u-lucia', 120], ['Tren a Florencia', 'u-lucia', 90], ['Supermercado', 'u-lucia', 70], ['Gasolina', 'u-pablo', 60],
+  ['Heladería', 'u-pablo', 30], ['Museos Vaticanos', 'u-pablo', 70], ['Taxi al aeropuerto', 'preview', 22], ['Pizza de despedida', 'preview', 18],
+];
 const trip = {
-  _id: 'p-trip', name: 'Viaje a Lisboa', kind: 'gastos', joinCode: 'LIS42', openingBalance: 0, startDate: dayOffset(-20), targetAmount: 0, targetDate: dayOffset(40), monthlySavings: 0,
-  linkedAccountIds: [], manualRealBalance: null, recurring: [], plannedExpenses: [], incomes: [], scenarios: [], tripStatus: 'active',
-  members: [
-    { userId: 'preview', name: 'Tú', color: '#0a84ff', contributed: 300 },
-    { userId: 'u-ana', name: 'Ana', color: '#ff9f0a', contributed: 300 },
-    { userId: 'u-leo', name: 'Leo', color: '#30d158', contributed: 200 },
-  ],
-  tripExpenses: [
-    { _id: 'e1', name: 'Apartamento', amount: 420, paidBy: 'preview', date: dayOffset(-6), charge: 'done', splitAmong: ['preview', 'u-ana', 'u-leo'] },
-    { _id: 'e2', name: 'Cena en Alfama', amount: 96.4, paidBy: 'u-ana', date: dayOffset(-3), charge: 'none', splitAmong: ['preview', 'u-ana', 'u-leo'] },
-    { _id: 'e3', name: 'Tranvía y metro', amount: 31.5, paidBy: 'u-leo', date: dayOffset(-2), charge: 'none', splitAmong: ['preview', 'u-ana', 'u-leo'] },
-    { _id: 'e4', name: 'Museo de los Azulejos', amount: 45, paidBy: 'preview', date: dayOffset(-1), charge: 'pending', splitAmong: ['preview', 'u-ana', 'u-leo'] },
-  ],
-  settlements: [], tripActivity: [],
+  ...tripBase, _id: 'p-trip', name: 'Viaje a Italia', joinCode: 'ITA42', tripStatus: 'active',
+  members: [member('preview', 'Tú'), member('u-marcos', 'Marcos'), member('u-lucia', 'Lucía'), member('u-pablo', 'Pablo')],
+  tripExpenses: italyPaid.map(([name, paidBy, amount], index) => ({ _id: `e${index + 1}`, name, amount, paidBy, date: dayOffset(-12 + index), charge: index >= 10 ? 'pending' : paidBy === 'preview' ? 'done' : 'none', splitAmong: [] })),
 };
+const person = (id: string, name: string, spent: number, share: number, contributed = 0) => ({ id, name, color: '#888888', contributed, spent, share, net: Math.round((spent + contributed - share) * 100) / 100 });
 const tripSplit = {
-  totalSpent: 592.9,
-  people: [
-    { id: 'preview', name: 'Tú', color: '#0a84ff', contributed: 300, spent: 465, share: 197.63, net: 267.37 },
-    { id: 'u-ana', name: 'Ana', color: '#ff9f0a', contributed: 300, spent: 96.4, share: 197.63, net: -101.23 },
-    { id: 'u-leo', name: 'Leo', color: '#30d158', contributed: 200, spent: 31.5, share: 197.64, net: -166.14 },
-  ],
-  transfers: [{ fromId: 'u-leo', from: 'Leo', toId: 'preview', to: 'Tú', amount: 166.14 }, { fromId: 'u-ana', from: 'Ana', toId: 'preview', to: 'Tú', amount: 101.23 }],
+  totalSpent: 1240,
+  people: [person('preview', 'Tú', 460, 310), person('u-marcos', 'Marcos', 340, 310), person('u-lucia', 'Lucía', 280, 310), person('u-pablo', 'Pablo', 160, 310)],
+  transfers: [{ fromId: 'u-pablo', from: 'Pablo', toId: 'preview', to: 'Tú', amount: 150 }, { fromId: 'u-lucia', from: 'Lucía', toId: 'u-marcos', to: 'Marcos', amount: 30 }],
 };
+const duo = { ...tripBase, _id: 'p-duo', name: 'Casa con Ana', joinCode: 'CASA7', tripStatus: 'active', members: [member('preview', 'Tú'), member('u-ana', 'Ana')], tripExpenses: [{ _id: 'd1', name: 'Luz', amount: 84, paidBy: 'preview', date: dayOffset(-5), charge: 'done', splitAmong: [] }, { _id: 'd2', name: 'Internet', amount: 84, paidBy: 'u-ana', date: dayOffset(-4), charge: 'none', splitAmong: [] }] };
+const duoSplit = { totalSpent: 168, people: [person('preview', 'Tú', 84, 84), person('u-ana', 'Ana', 84, 84)], transfers: [] };
+const bigNames = ['Tú', 'Maximiliano Fernández de Córdoba', 'Bea', 'Chema', 'Dani', 'Eva', 'Fran', 'Gema', 'Hugo'];
+const bigPaid = [0, 620.5, 180, 0, 95.25, 310, 0, 44.75, 249.5];
+const bigShare = [210.4, 150, 190, 166.7, 166.7, 166.7, 150, 149.75, 149.75];
+const big = { ...tripBase, _id: 'p-big', name: 'Despedida de soltero de Maximiliano en Lisboa', joinCode: 'DESP9', tripStatus: 'active', members: bigNames.map((name, i) => member(i === 0 ? 'preview' : `u-b${i}`, name)), tripExpenses: Array.from({ length: 23 }, (_, i) => ({ _id: `b${i}`, name: `Gasto ${i + 1}`, amount: 65.22, paidBy: `u-b${(i % 8) + 1}`, date: dayOffset(-i), charge: 'none', splitMode: i % 3 === 0 ? 'percent' : 'equal', splitAmong: [] })) };
+const bigPeople = bigNames.map((name, i) => person(i === 0 ? 'preview' : `u-b${i}`, name, bigPaid[i], bigShare[i]));
+const bigSplit = { totalSpent: 1500, people: bigPeople, transfers: [{ fromId: 'preview', from: 'Tú', toId: 'u-b1', to: 'Maximiliano Fernández de Córdoba', amount: 210.4 }] };
+const empty = { ...tripBase, _id: 'p-empty', name: 'Cumple de Sara', joinCode: 'SARA1', tripStatus: 'active', members: [member('preview', 'Tú'), member('u-ana', 'Ana'), member('u-leo', 'Leo')], tripExpenses: [] };
+const emptySplit = { totalSpent: 0, people: [person('preview', 'Tú', 0, 0), person('u-ana', 'Ana', 0, 0), person('u-leo', 'Leo', 0, 0)], transfers: [] };
+const settled = { ...tripBase, _id: 'p-done', name: 'Escapada a Oporto', joinCode: 'OPO33', tripStatus: 'done', members: [member('preview', 'Tú'), member('u-ana', 'Ana'), member('u-leo', 'Leo')], tripExpenses: [{ _id: 's1', name: 'Hotel', amount: 300, paidBy: 'u-ana', date: dayOffset(-60), charge: 'none', splitAmong: [] }], settlements: [{ _id: 'st1', fromId: 'preview', toId: 'u-ana', amount: 100, status: 'confirmed' }, { _id: 'st2', fromId: 'u-leo', toId: 'u-ana', amount: 100, status: 'confirmed' }] };
+const settledSplit = { totalSpent: 300, people: [person('preview', 'Tú', 0, 100), person('u-ana', 'Ana', 300, 100), person('u-leo', 'Leo', 0, 100)], transfers: [] };
+// M06.5.B (2): repartos a medida (importes y porcentajes) y una liquidación a medias (confirmado, indicado, pendiente y rechazado).
+const custom = { ...tripBase, _id: 'p-custom', name: 'Regalo de boda', joinCode: 'BODA5', tripStatus: 'active', members: [member('preview', 'Tú'), member('u-ana', 'Ana'), member('u-leo', 'Leo')], tripExpenses: [
+  { _id: 'c1', name: 'Vajilla', amount: 300, paidBy: 'u-ana', date: dayOffset(-9), charge: 'none', splitAmong: [], splitMode: 'amounts', shares: [{ userId: 'preview', amount: 150 }, { userId: 'u-ana', amount: 100 }, { userId: 'u-leo', amount: 50 }] },
+  { _id: 'c2', name: 'Flores', amount: 80, paidBy: 'preview', date: dayOffset(-7), charge: 'pending', splitAmong: [], splitMode: 'percent', shares: [{ userId: 'preview', amount: 40, percent: 50 }, { userId: 'u-ana', amount: 24, percent: 30 }, { userId: 'u-leo', amount: 16, percent: 20 }] },
+  { _id: 'c3', name: 'Tarjeta', amount: 6, paidBy: 'u-leo', date: dayOffset(-6), charge: 'none', splitAmong: ['u-ana', 'u-leo'] },
+] };
+const customSplit = { totalSpent: 386, people: [person('preview', 'Tú', 80, 190), person('u-ana', 'Ana', 300, 127), person('u-leo', 'Leo', 6, 69)], transfers: [{ fromId: 'preview', from: 'Tú', toId: 'u-ana', to: 'Ana', amount: 110 }, { fromId: 'u-leo', from: 'Leo', toId: 'u-ana', to: 'Ana', amount: 63 }] };
+const settling = { ...tripBase, _id: 'p-settling', name: 'Casa rural', joinCode: 'RURAL', tripStatus: 'settling', members: [member('preview', 'Tú'), member('u-ana', 'Ana'), member('u-leo', 'Leo'), member('u-marcos', 'Marcos'), member('u-nora', 'Nora')], tripExpenses: [
+  { _id: 'r1', name: 'Alquiler de la casa', amount: 900, paidBy: 'preview', date: dayOffset(-30), charge: 'done', splitAmong: [] },
+  { _id: 'r2', name: 'Compra', amount: 250, paidBy: 'u-nora', date: dayOffset(-29), charge: 'none', splitAmong: [] },
+], settlements: [
+  { _id: 'st1', fromId: 'u-ana', toId: 'preview', amount: 230, status: 'confirmed' },
+  { _id: 'st2', fromId: 'u-leo', toId: 'preview', amount: 230, status: 'awaiting_confirmation' },
+  { _id: 'st3', fromId: 'u-marcos', toId: 'preview', amount: 210, status: 'pending' },
+  { _id: 'st4', fromId: 'u-marcos', toId: 'u-nora', amount: 20, status: 'disputed' },
+] };
+const settlingSplit = { totalSpent: 1150, people: [person('preview', 'Tú', 900, 230), person('u-ana', 'Ana', 0, 230), person('u-leo', 'Leo', 0, 230), person('u-marcos', 'Marcos', 0, 230), person('u-nora', 'Nora', 250, 230)], transfers: [] };
 
 export const plans = [
   { plan: plan('p-emerg', 'Fondo de emergencia', 'liquidez', 3_200, 250, 10_000, -300, 520, ['acc-bank']), forecast: forecastFor(3_200, 250, 28, 10_000, -300) },
   { plan: plan('p-casa', 'Entrada del piso', 'patrimonio', 12_400, 600, 40_000, -420, 1_200, ['acc-tr']), forecast: forecastFor(12_400, 600, 40, 40_000, -420) },
   { plan: plan('p-moto', 'Moto', 'liquidez', 1_000, 300, 4_000, -400, -10, ['acc-bank']), forecast: forecastFor(1_000, 300, 12, 4_000, -400) },
   { plan: trip, forecast: forecastFor(0, 0, 1, 0, 0), split: tripSplit },
+  ...(typeof location !== 'undefined' && new URLSearchParams(location.search).get('trips') === 'all' ? [
+    { plan: duo, forecast: forecastFor(0, 0, 1, 0, 0), split: duoSplit },
+    { plan: big, forecast: forecastFor(0, 0, 1, 0, 0), split: bigSplit },
+    { plan: empty, forecast: forecastFor(0, 0, 1, 0, 0), split: emptySplit },
+    { plan: settled, forecast: forecastFor(0, 0, 1, 0, 0), split: settledSplit },
+    { plan: custom, forecast: forecastFor(0, 0, 1, 0, 0), split: customSplit },
+    { plan: settling, forecast: forecastFor(0, 0, 1, 0, 0), split: settlingSplit },
+  ] : []),
   // Bloque E: plan de tandas sintético (para probar su vuelo lista→detalle).
   { plan: { ...plan('p-tandas', 'Tandas de Bitcoin', 'inversion', 0, 0, 3_000, -90, 120, []), buys: [
     { _id: 'b1', asset: 'bitcoin', amount: 500, date: dayOffset(-60), done: true, doneAt: dayOffset(-60), priceEur: 58_000, quantity: 0.0086, spent: 500 },

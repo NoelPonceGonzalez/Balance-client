@@ -61,8 +61,9 @@ export function Line({ label, detail, value, valueClass, onClick, muted }: { lab
   const body = (
     <>
       <span className="min-w-0 flex-1">
-        <span className={cn('block truncate text-[15px] font-semibold', muted && 'text-slate-400 dark:text-slate-500')}>{label}</span>
-        {detail && <span className="mt-0.5 block truncate text-[13px] font-medium text-slate-500 dark:text-slate-400">{detail}</span>}
+        <span className={cn('line-clamp-2 text-[15px] font-semibold leading-snug', muted && 'text-slate-400 dark:text-slate-500')}>{label}</span>
+        {/* M06.5.B (4): hasta dos líneas; en una sola se cortaban importes a medias («debes 138.40…»). */}
+        {detail && <span className="mt-0.5 line-clamp-2 text-[13px] font-medium leading-snug text-slate-500 dark:text-slate-400">{detail}</span>}
       </span>
       <span className={cn('shrink-0 text-right text-[15px] font-semibold tabular-nums', valueClass)}>{value}</span>
     </>

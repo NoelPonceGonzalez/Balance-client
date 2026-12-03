@@ -147,10 +147,12 @@ export function FinanceSheet({ hidden, onClose }: { hidden: boolean; onClose: ()
                           <div className="flex items-baseline justify-between gap-3 text-[14px]">
                             <span className="truncate font-medium">{row.category}</span>
                             <span className={cn('shrink-0 tabular-nums', row.over ? 'font-semibold text-[#ea3943]' : 'text-slate-500 dark:text-slate-400')}>
-                              {money(row.spent, hidden)} de {money(row.amount, hidden)}{row.over ? ` · +${money(row.overBy, hidden)}` : ''}
+                              {money(row.spent, hidden)} de {money(row.amount, hidden)}
                             </span>
                           </div>
                           <ShareBar share={row.used} className={row.over ? '[&>span]:bg-[#ea3943]' : undefined} />
+                          {/* M06.5.B (4): el exceso va debajo, como en «Presupuestos»; en la línea de arriba cortaba el nombre. */}
+                          {row.over && <p className="text-[12px] font-semibold text-[#ea3943]">Excedido en {money(row.overBy, hidden)}</p>}
                         </li>
                       ))}
                     </ul>
@@ -347,10 +349,11 @@ function BudgetsPanel({ month, categories, hidden, onChanged }: { month: string;
           <li key={row.id} className="space-y-1.5 px-1">
             <div className="flex items-baseline justify-between gap-3 text-[14px]">
               <span className="truncate font-semibold">{row.category}</span>
-              <span className={cn('shrink-0 tabular-nums', row.over ? 'font-semibold text-[#ea3943]' : 'text-slate-500 dark:text-slate-400')}>{money(row.spent, hidden)} de {money(row.amount, hidden)} · {pct(row.used)}</span>
+              <span className={cn('shrink-0 tabular-nums', row.over ? 'font-semibold text-[#ea3943]' : 'text-slate-500 dark:text-slate-400')}>{money(row.spent, hidden)} de {money(row.amount, hidden)}</span>
             </div>
             <ShareBar share={row.used} className={row.over ? '[&>span]:bg-[#ea3943]' : undefined} />
-            <p className="text-[12px] text-slate-500 dark:text-slate-400">{row.over ? `Excedido en ${money(row.overBy, hidden)}` : `Quedan ${money(row.remaining, hidden)}`}</p>
+            {/* M06.5.B (4): el porcentaje baja a esta línea; arriba cortaba el nombre de la categoría. */}
+            <p className={cn('text-[12px]', row.over ? 'font-semibold text-[#ea3943]' : 'text-slate-500 dark:text-slate-400')}>{row.over ? `Excedido en ${money(row.overBy, hidden)}` : `Quedan ${money(row.remaining, hidden)}`} · {pct(row.used)}</p>
             {editing?.id === row.id ? (
               <div className="space-y-2">
                 <AmountField id={`${ids}-edit`} size="row" label="Nuevo importe" value={editing.amount} unit="€" decimals={2} onChange={(raw: string) => setEditing({ id: row.id, amount: raw })} />
@@ -361,8 +364,8 @@ function BudgetsPanel({ month, categories, hidden, onChanged }: { month: string;
               </div>
             ) : (
               <div className="flex gap-3">
-                <button type="button" onClick={() => setEditing({ id: row.id, amount: String(row.amount) })} className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">Cambiar importe</button>
-                <button type="button" disabled={busy} onClick={() => { void send(`/api/finance/budgets/${row.id}`, 'PATCH', { archived: true }); }} className="text-[13px] font-semibold text-[#c8242f] dark:text-[#ff6b6b]">Quitar</button>
+                <button type="button" onClick={() => setEditing({ id: row.id, amount: String(row.amount) })} className="tap-wide text-[13px] font-semibold text-slate-600 dark:text-slate-300">Cambiar importe</button>
+                <button type="button" disabled={busy} onClick={() => { void send(`/api/finance/budgets/${row.id}`, 'PATCH', { archived: true }); }} className="tap-wide text-[13px] font-semibold text-[#c8242f] dark:text-[#ff6b6b]">Quitar</button>
               </div>
             )}
           </li>

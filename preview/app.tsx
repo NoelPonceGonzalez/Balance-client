@@ -22,6 +22,7 @@ import { CameraLayer, useCameraPreload } from '@/components/CameraLayer';
 import { SheetWarmup } from '@/components/finance/SheetWarmup';
 import { previewResponseB, previewStar, previewWriteB } from './fixtures-b';
 import { previewResponseC, previewWriteC } from './fixtures-c';
+import { previewResponseD } from './fixtures-d';
 
 const params = new URLSearchParams(location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
@@ -65,7 +66,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       return new Response(JSON.stringify(written), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
   }
-  let body = (method === 'GET' ? previewResponseC(path) : undefined) ?? previewResponseB(path, method);
+  let body = (method === 'GET' ? previewResponseC(path) ?? previewResponseD(path, 'GET', {}) : undefined) ?? previewResponseB(path, method);
   if (path === '/api/market/star' && method === 'POST') {
     const sent = JSON.parse(String(init?.body || '{}')) as { source: string; externalId: string; on?: boolean };
     body = previewStar(`${sent.source}:${sent.externalId}`, sent.on !== false);

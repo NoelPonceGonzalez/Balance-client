@@ -9,6 +9,7 @@ import { api, ApiError } from '@/lib/api';
 import { maskNumbers, QUALITY_TEXT } from '@/lib/ai-stream';
 import { amountFormat, formatDay } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { factLabels, humanTitle } from '@/lib/overview-text';
 import type { AiSettings, AiStatus } from '@/components/intelligence/AssistantPanel';
 
 interface Fact { label: string; value: number | string | null; unit: 'EUR' | '%' | 'count' | 'months' | 'days' | 'date' | 'text' }
@@ -84,7 +85,7 @@ export function OverviewPanel({ hidden, status, settings, onSettings }: { hidden
           {results.filter((row) => row.tool !== 'overview').map((row) => (
             <section key={row.tool} className="rounded-[22px] bg-slate-50 px-4 py-3 dark:bg-white/[0.05]">
               <div className="flex items-baseline justify-between gap-3">
-                <h3 className="text-[15px] font-semibold">{row.title}</h3>
+                <h3 className="text-[15px] font-semibold">{humanTitle(row.title)}</h3>
                 <span className={cn('shrink-0 text-[12px] font-medium', row.quality === 'complete' ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-300')}>
                   {QUALITY_TEXT[row.quality]}{row.basis === 'forecast' ? ' · previsto' : ''}
                 </span>
@@ -92,7 +93,7 @@ export function OverviewPanel({ hidden, status, settings, onSettings }: { hidden
               <dl className="mt-1.5 divide-y divide-slate-200/70 dark:divide-white/[0.06]">
                 {row.facts.slice(0, 6).map((fact, index) => (
                   <div key={`${fact.label}-${index}`} className="flex items-baseline justify-between gap-3 py-1.5">
-                    <dt className="min-w-0 text-[14px] text-slate-600 dark:text-slate-300">{fact.label}</dt>
+                    <dt className="min-w-0 text-[14px] text-slate-600 dark:text-slate-300">{factLabels(row.facts.slice(0, 6))[index]}</dt>
                     <dd className="shrink-0 text-right text-[14px] font-semibold tabular-nums">{factText(fact, hidden)}</dd>
                   </div>
                 ))}

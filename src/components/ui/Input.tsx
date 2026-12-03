@@ -20,6 +20,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(({ className
           trailing && 'pr-12',
           className,
         )}
+        // M06.5.B (7): teclado numérico con separador decimal en los importes antiguos (type="number").
+        inputMode={props.type === 'number' ? 'decimal' : undefined}
         {...props}
       />
       {trailing && <span className="absolute right-2 top-1/2 -translate-y-1/2">{trailing}</span>}
