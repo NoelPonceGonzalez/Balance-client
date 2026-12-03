@@ -216,15 +216,17 @@ export function Settings({
     }
   };
 
-  const download = async () => {
+  const download = async (personal = false) => {
     setError('');
     try {
-      const data = await api<unknown>('/api/export');
+      // MACROFASE 06 (J.3): «todos mis datos» es la exportación personal completa (portabilidad); la copia de
+      // siempre sigue igual. Ambas se descargan desde la sesión, sin enlaces públicos.
+      const data = await api<unknown>(personal ? '/api/export/personal' : '/api/export');
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `patrimonio-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = `${personal ? 'balance-mis-datos' : 'patrimonio'}-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -389,6 +391,7 @@ export function Settings({
             )}
           </div>
           <Line label="Descargar copia" hint="Cuentas, piezas, movimientos y planes. Sin la contraseña." onClick={() => void download()} />
+          <Line label="Descargar todos mis datos" hint="Todo lo que Balance guarda de ti. Sin contraseñas ni claves." onClick={() => void download(true)} />
           <Line label="Privacidad" href="/privacidad.html" />
           <Line
             label="Cerrar sesión en otros dispositivos"
