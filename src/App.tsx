@@ -18,6 +18,23 @@ import { DeviceAccess } from '@/components/DeviceAccess';
 import { CameraLayer, useCameraPreload } from '@/components/CameraLayer';
 import { SheetWarmup } from '@/components/finance/SheetWarmup';
 import { QuietLoad, arriveTokenNow, beginArrive } from '@/components/QuietLoad';
+import { Paywall } from '@/components/commerce/Paywall';
+import { SandboxCheckout } from '@/components/commerce/SandboxCheckout';
+import { Onboarding, type FirstStep } from '@/components/commerce/Onboarding';
+import { DemoBanner } from '@/components/commerce/DemoBanner';
+import { demoActive, enterDemo, leaveDemo } from '@/lib/demo';
+
+/** MACROFASE 08 (F.3): vuelta del checkout de prueba (?billing=sandbox&session=…). Se quita de la dirección. */
+function takeCheckout(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const session = params.get('billing') === 'sandbox' ? params.get('session') || '' : '';
+  if (!session) return null;
+  params.delete('billing');
+  params.delete('session');
+  const rest = params.toString();
+  window.history.replaceState({}, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
+  return /^[a-f0-9]{8,64}$/.test(session) ? session : null;
+}
 
 function applyTheme(theme: User['theme']) {
   const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -53,6 +70,9 @@ export default function App() {
   const [opened, setOpened] = useState(() => sessionStorage.getItem('pat_open') === '1' && Boolean(sessionStorage.getItem('pat_gate')));
   const [opening, setOpening] = useState(false);
   const welcomed = useRef(false);
+  const [demo] = useState(demoActive);
+  const [checkout, setCheckout] = useState<string | null>(takeCheckout);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     const openPlan = (event: Event) => {
@@ -90,7 +110,7 @@ export default function App() {
 
   const restoreSession = () => {
     const token = localStorage.getItem('pat_token');
-    if (!token) {
+    if (!token && !demoActive()) {
       void disablePhonePush().catch(() => undefined);
       setUser(null);
       setOffline(false);
@@ -135,6 +155,12 @@ export default function App() {
   useEffect(() => {
     sessionStorage.setItem('pat_section', section);
   }, [section]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const bookOpen = !user || user.lock == null || (user.lock === true && opened);
   const bookLive = Boolean(user && bookOpen && user.lock !== false);
@@ -225,6 +251,10 @@ export default function App() {
   };
 
   const logout = () => {
+    if (demo) {
+      leaveDemo();
+      return;
+    }
     void announcePushUser(null).catch(() => undefined);
     // MACROFASE 06 (B): con sesiones de dispositivo, la del servidor también se cierra (sin ellas no hay nada que cerrar).
     const closing = hasRefresh() ? api('/api/auth/logout', { method: 'POST' }).catch(() => undefined) : Promise.resolve();
@@ -297,6 +327,14 @@ export default function App() {
     setSection(next);
   };
 
+  // MACROFASE 08 (E.3): el primer paso elegido en la bienvenida lleva directamente a su sitio.
+  const firstStep = (step: FirstStep) => {
+    if (step === 'demo') enterDemo();
+    else if (step === 'plan') openSection('plans');
+    else if (step === 'movimiento') openSection('movements');
+    else openSection('dashboard');
+  };
+
   return (
     <>
     <Shell
@@ -334,6 +372,15 @@ export default function App() {
           }}
         />
       )}
+      {/* MACROFASE 08: aviso de plan, bienvenida opcional y checkout de prueba. Fuera del dock. */}
+      <Paywall onPlans={() => openSection('settings')} />
+      {!opening && !demo && !checkout && <Onboarding onPick={firstStep} />}
+      {checkout && <SandboxCheckout session={checkout} onDone={(message) => { setCheckout(null); openSection('settings'); if (message) setNotice(message); }} />}
+      {notice && (
+        <div role="status" className="fixed inset-x-0 top-0 z-[85] flex justify-center pt-[max(0.6rem,env(safe-area-inset-top))]" onClick={() => setNotice('')}>
+          <p className="mx-4 rounded-full bg-slate-950 px-4 py-2 text-[13px] font-semibold text-white shadow-lg dark:bg-white dark:text-slate-950">{notice}</p>
+        </div>
+      )}
       {/* M06.5: la petición de permisos espera a que el Resumen haya llegado (antes la tapaba la cortina). */}
       {!opening && <DeviceAccess />}
       <SheetWarmup enabled={Boolean(ready && user)} />
@@ -344,6 +391,7 @@ export default function App() {
         onSaved={() => { setTicket(false); setBooks((value) => value + 1); }}
       />
     </Shell>
+    {demo && <DemoBanner />}
     {opening && (
       <div id="arrive" className="arrive-hold">
         <QuietLoad kind="arrive" />

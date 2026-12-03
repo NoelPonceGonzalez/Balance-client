@@ -4,7 +4,8 @@ import { ChevronRight } from 'lucide-react';
 import { AppLock } from '@/components/AppLock';
 import { ConfirmAsk } from '@/components/ConfirmAsk';
 import { PasswordReset } from '@/components/PasswordReset';
-import { PlanOffer } from '@/components/PlanOffer';
+import { PlanCard } from '@/components/commerce/PlanCard';
+import { HelpSheet } from '@/components/commerce/HelpSheet';
 import { Segmented } from '@/components/Segmented';
 import { Input } from '@/components/ui/Input';
 import { api } from '@/lib/api';
@@ -67,6 +68,58 @@ function Line({
   return <button type="button" onClick={onClick} className={className}>{body}</button>;
 }
 
+/** MACROFASE 08 (E.1): confirmar el correo con un código de 6 números. No bloquea nada de la app. */
+function EmailVerify({ onUser }: { onUser: (user: User) => void }) {
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ask = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      const data = await api<{ ok: true; delivered?: 'email' | 'local'; devCode?: string; verified?: boolean }>('/api/auth/email/code', { method: 'POST' });
+      setSent(true);
+      // Solo en desarrollo (MAIL_TRANSPORT=local): el servidor no envía correo y devuelve el código para probar.
+      setNote(data.devCode ? `Modo de pruebas sin correo: el código es ${data.devCode}.` : 'Te hemos enviado un código. Caduca en 15 minutos.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se ha podido enviar el código.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const confirm = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      const data = await api<{ ok: true; user: User }>('/api/auth/email/confirm', { method: 'POST', body: JSON.stringify({ code: code.trim() }) });
+      onUser(data.user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se ha podido confirmar.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-3">
+      {!sent ? (
+        <button type="button" disabled={busy} onClick={() => void ask()} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-950">Enviar código</button>
+      ) : (
+        <>
+          <Input label="Código" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))} placeholder="123456" />
+          <div className="flex items-center gap-4">
+            <button type="button" disabled={busy || code.length !== 6} onClick={() => void confirm()} className="text-sm font-semibold text-slate-800 disabled:opacity-40 dark:text-slate-100">Confirmar</button>
+            <button type="button" disabled={busy} onClick={() => void ask()} className="text-sm font-semibold text-slate-500">Otro código</button>
+          </div>
+        </>
+      )}
+      {note && <p className="text-xs font-medium text-slate-400">{note}</p>}
+      {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
+    </div>
+  );
+}
+
 export function Settings({
   user,
   heroMs,
@@ -98,6 +151,9 @@ export function Settings({
   const [othersNote, setOthersNote] = useState('');
   const [othersAsk, setOthersAsk] = useState(false);
   const [othersBusy, setOthersBusy] = useState(false);
+  const [help, setHelp] = useState<null | 'home' | 'contact'>(null);
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [analytics, setAnalytics] = useState<{ analytics: 'on' | 'off' | null; mode: 'off' | 'opt-in' | 'opt-out' } | null>(null);
   const dirty = name.trim() !== user.name.trim() && name.trim().length > 0;
   const usernameClean = username.trim().toLowerCase();
   const usernameDirty = usernameClean.length > 0 && usernameClean !== (user.username || '').toLowerCase();
@@ -133,7 +189,22 @@ export function Settings({
     api<{ connected: boolean }>('/api/market/csfloat')
       .then((data) => setCsfloat(data.connected))
       .catch(() => undefined);
+    api<{ analytics: 'on' | 'off' | null; mode: 'off' | 'opt-in' | 'opt-out' }>('/api/product/preferences')
+      .then(setAnalytics)
+      .catch(() => undefined);
   }, []);
+
+  // MACROFASE 08 (J.3): la analítica de uso se puede apagar (o encender, si el servidor la pide con permiso).
+  const analyticsOn = analytics ? (analytics.mode === 'opt-in' ? analytics.analytics === 'on' : analytics.analytics !== 'off') : false;
+  const setAnalyticsChoice = async (on: boolean) => {
+    setError('');
+    try {
+      await api('/api/product/preferences', { method: 'PATCH', body: JSON.stringify({ analytics: on ? 'on' : 'off' }) });
+      setAnalytics((current) => (current ? { ...current, analytics: on ? 'on' : 'off' } : current));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se ha podido guardar.');
+    }
+  };
 
   const turnOn = async (kind: 'push' | 'camera') => {
     setError('');
@@ -261,7 +332,7 @@ export function Settings({
       {/* Descargar la app: antes en la barra superior; solo aparece si aún no está instalada. */}
       <InstallApp />
 
-      <PlanOffer username={user.username} />
+      <PlanCard />
 
       <section>
         <Input
@@ -389,8 +460,24 @@ export function Settings({
         <div className="settings-list">
           <Line label="Copia de tus finanzas" hint="Cuentas, piezas, movimientos y planes, en un archivo." onClick={() => void download()} />
           <Line label="Todos tus datos personales" hint="Todo lo que Balance guarda de ti. Sin contraseñas ni claves." onClick={() => void download(true)} />
+          {analytics && analytics.mode !== 'off' && (
+            <Line
+              label="Estadísticas de uso"
+              hint={analyticsOn ? 'Activadas: solo qué pantallas usas, sin importes ni datos tuyos. Toca para apagarlas.' : 'Apagadas. Toca para ayudar a mejorar Balance (sin importes ni datos tuyos).'}
+              caret={false}
+              onClick={() => void setAnalyticsChoice(!analyticsOn)}
+            />
+          )}
         </div>
       </Group>
+
+      <Group title="Ayuda">
+        <div className="settings-list">
+          <Line label="Centro de ayuda" hint="Guías cortas y preguntas frecuentes." onClick={() => setHelp('home')} />
+          <Line label="Escribir a soporte" hint="Un problema, una idea o una duda." onClick={() => setHelp('contact')} />
+        </div>
+      </Group>
+      {help && <HelpSheet start={help} onClose={() => setHelp(null)} />}
 
       {othersAsk && (
         <ConfirmAsk
@@ -406,6 +493,19 @@ export function Settings({
       <Group title="Cuenta">
         <div className="settings-list">
           <Line label="Código de acceso" hint="Los 4 números al abrir." onClick={() => setCodeOpen(true)} />
+          <div>
+            <Line
+              label="Correo"
+              hint={user.emailVerified ? 'Confirmado.' : 'Sin confirmar. Te enviamos un código.'}
+              caret={!user.emailVerified && !verifyOpen}
+              onClick={() => { if (!user.emailVerified) setVerifyOpen((value) => !value); }}
+            />
+            {verifyOpen && !user.emailVerified && (
+              <div className="border-t border-slate-100 px-4 py-4 dark:border-white/10">
+                <EmailVerify onUser={(next) => { onUser(next); setVerifyOpen(false); }} />
+              </div>
+            )}
+          </div>
           <div>
             <Line
               label="Cambiar contraseña"

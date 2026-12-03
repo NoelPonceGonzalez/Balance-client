@@ -9,6 +9,10 @@ export interface User {
   lock?: boolean;
   /** Este usuario ya guardó la huella en algún teléfono. */
   passkey?: boolean;
+  /** MACROFASE 08 (E.1): correo confirmado con un código. */
+  emailVerified?: boolean;
+  /** Versión de las condiciones aceptadas (null si ninguna). */
+  terms?: string | null;
 }
 
 export interface Valued {

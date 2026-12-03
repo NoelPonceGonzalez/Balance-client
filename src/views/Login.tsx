@@ -8,8 +8,13 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { api, keepGate } from '@/lib/api';
 import { storeSession } from '@/lib/session';
+import { enterDemo } from '@/lib/demo';
 import { cn } from '@/lib/utils';
 import type { User as AppUser } from '@/lib/types';
+
+// MACROFASE 08 (E.1/L): versión de las condiciones publicadas. Vacía mientras los textos jurídicos son borradores
+// (B058): entonces no se pide aceptarlas y solo se informa de la privacidad.
+const TERMS_VERSION = (import.meta.env.VITE_TERMS_VERSION as string | undefined) || '';
 
 export function LoginView({ onLogin }: { onLogin: (user: AppUser, token: string) => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -21,6 +26,7 @@ export function LoginView({ onLogin }: { onLogin: (user: AppUser, token: string)
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [recover, setRecover] = useState(false);
+  const [accepted, setAccepted] = useState(false);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -33,8 +39,9 @@ export function LoginView({ onLogin }: { onLogin: (user: AppUser, token: string)
       if (mode === 'register' && !/^[a-zA-Z][a-zA-Z0-9._-]{2,23}$/.test(username.trim())) {
         throw new Error('El usuario empieza por una letra y tiene entre 3 y 24 caracteres.');
       }
+      if (mode === 'register' && TERMS_VERSION && !accepted) throw new Error('Para crear la cuenta, acepta las condiciones.');
       const path = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
-      const body = mode === 'login' ? { login: typedLogin, password: typedPassword } : { name, username: username.trim(), email, password };
+      const body = mode === 'login' ? { login: typedLogin, password: typedPassword } : { name, username: username.trim(), email, password, ...(TERMS_VERSION && accepted ? { terms: TERMS_VERSION } : {}) };
       const data = await api<{ token: string; refreshToken?: string; user: AppUser; gate?: string }>(path, { method: 'POST', body: JSON.stringify(body) });
       storeSession(data);
       keepGate(data.gate);
@@ -123,6 +130,18 @@ export function LoginView({ onLogin }: { onLogin: (user: AppUser, token: string)
               </button>
             }
           />
+          {mode === 'register' && (
+            TERMS_VERSION ? (
+              <label className="flex items-start gap-3 text-[13px] font-medium leading-5 text-slate-500">
+                <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-slate-950" />
+                <span>Acepto las <a href="/condiciones.html" target="_blank" rel="noreferrer" className="font-semibold text-slate-700 underline">condiciones</a> y he leído la <a href="/privacidad.html" target="_blank" rel="noreferrer" className="font-semibold text-slate-700 underline">información de privacidad</a>.</span>
+              </label>
+            ) : (
+              <p className="text-[13px] font-medium leading-5 text-slate-500">
+                Tus datos se tratan como explica la <a href="/privacidad.html" target="_blank" rel="noreferrer" className="font-semibold text-slate-700 underline">información de privacidad</a>. Balance no pide las claves de tu banco.
+              </p>
+            )
+          )}
           {error && <p className="text-sm font-medium text-rose-700">{error}</p>}
           <Button type="submit" variant="secondary" className="w-full" size="lg" disabled={loading}>
             {loading ? 'Un momento…' : mode === 'login' ? 'Entrar' : 'Crear cuenta'}
@@ -132,6 +151,9 @@ export function LoginView({ onLogin }: { onLogin: (user: AppUser, token: string)
               Cambiar contraseña
             </button>
           )}
+          <button type="button" onClick={enterDemo} className="w-full rounded-[1.4rem] border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">
+            Probar con datos de ejemplo
+          </button>
         </form>
         )}
       </div>
