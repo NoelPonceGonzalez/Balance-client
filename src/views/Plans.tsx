@@ -1116,9 +1116,10 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
                 <HeroBar share={barWidth(shownBalance, plan.targetAmount)} tone={finished ? 'up' : 'flat'} />
                 <div className="mt-2.5 flex items-baseline justify-between gap-3 text-[12px] font-medium tabular-nums text-slate-400">
                   <span className="min-w-0 truncate">
-                    {finished ? `Completado el ${shortDay(finished.day)}` : arrival ? <span className={arrival.className}>{arrival.text}</span> : jointLine(forecast, linked[0]) || `Meta ${wholeEur(plan.targetAmount)}`}
+                    {finished ? `Completado el ${shortDay(finished.day)}` : arrival ? <span className={arrival.className}>{arrival.text.replace('Llegas el', 'Previsto para el')}</span> : jointLine(forecast, linked[0]) || `Meta ${wholeEur(plan.targetAmount)}`}
                   </span>
-                  <span className="shrink-0">de {wholeEur(plan.targetAmount)}</span>
+                  {/* M06.5 (E): lo que falta, junto a la meta. La fecha de la izquierda es una previsión y se dice como tal. */}
+                  <span className="shrink-0">{!finished && plan.targetAmount > shownBalance ? `Faltan ${wholeEur(plan.targetAmount - shownBalance)} de ${wholeEur(plan.targetAmount)}` : `de ${wholeEur(plan.targetAmount)}`}</span>
                 </div>
               </HeroCard>
             )}
