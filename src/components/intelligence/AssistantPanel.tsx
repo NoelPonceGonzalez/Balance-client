@@ -28,6 +28,9 @@ export interface AiSettings {
   retentionDays: number;
   smart: { enabled: boolean; categories: string[]; maxPerDay: number; quietFrom: string; quietTo: string; digest: boolean; cooldownHours: number; enrich: boolean };
   discovery: { granted: boolean; at: string | null };
+  /** MACROFASE 05: automatización y resúmenes periódicos (ambos apagados por defecto). */
+  automation?: { enabled: boolean; kinds: string[]; frequency: 'daily' | 'weekly'; excludeCategories: string[]; excludeMerchants: string[] };
+  summaries?: { frequency: 'off' | 'weekly' | 'monthly' | 'annual'; enrich: boolean; notify: boolean };
 }
 
 const SUGGESTED = [

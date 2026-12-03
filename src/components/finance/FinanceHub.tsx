@@ -11,8 +11,10 @@ import { FinanceSheet } from '@/components/finance/FinanceSheet';
 import { PlanningSheet } from '@/components/finance/PlanningSheet';
 import { ImportSheet } from '@/components/finance/ImportSheet';
 import { IntelligenceSheet } from '@/components/intelligence/IntelligenceSheet';
+import { AutomationSheet } from '@/components/automation/AutomationSheet';
+import { ReportsSheet } from '@/components/reports/ReportsSheet';
 
-export type HubEntry = 'wealth' | 'investments' | 'month' | 'planning' | 'import' | 'intelligence';
+export type HubEntry = 'wealth' | 'investments' | 'month' | 'planning' | 'import' | 'intelligence' | 'automation' | 'reports';
 
 interface Entry {
   id: HubEntry;
@@ -29,6 +31,9 @@ export const HUB_ENTRIES: Entry[] = [
   { id: 'import', title: 'Importar extracto', detail: 'CSV, Excel o PDF del banco, revisado antes de guardar' },
   // MACROFASE 04: la inteligencia vive aquí (no en el dock). Funciona también sin IA: resumen y simulaciones.
   { id: 'intelligence', title: 'Inteligencia', detail: 'Asistente, avisos inteligentes y análisis de cartera' },
+  // MACROFASE 05: automatización e informes, también aquí (sin cambios en el dock). Funcionan sin IA.
+  { id: 'automation', title: 'Automatización', detail: 'Suscripciones, pagos repetidos, patrones y reglas' },
+  { id: 'reports', title: 'Informes', detail: 'Semanal, mensual, anual y de cartera; PDF y Excel' },
 ];
 
 export function FinanceHub({ hidden, countExtras, onClose, extra }: { hidden: boolean; countExtras: boolean; onClose: () => void; extra?: { entries: Entry[]; render: (id: string, close: () => void) => ReactNode } }) {
@@ -58,7 +63,9 @@ export function FinanceHub({ hidden, countExtras, onClose, extra }: { hidden: bo
       {open === 'planning' && <PlanningSheet hidden={hidden} onClose={back} />}
       {open === 'import' && <ImportSheet hidden={hidden} onClose={back} />}
       {open === 'intelligence' && <IntelligenceSheet hidden={hidden} onClose={back} />}
-      {open && !['wealth', 'investments', 'month', 'planning', 'import', 'intelligence'].includes(open) && extra?.render(open, back)}
+      {open === 'automation' && <AutomationSheet hidden={hidden} onClose={back} />}
+      {open === 'reports' && <ReportsSheet hidden={hidden} onClose={back} />}
+      {open && !['wealth', 'investments', 'month', 'planning', 'import', 'intelligence', 'automation', 'reports'].includes(open) && extra?.render(open, back)}
     </>
   );
 }

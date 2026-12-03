@@ -20,6 +20,9 @@ const CATEGORIES: { id: string; label: string }[] = [
   { id: 'savings', label: 'Ahorro' },
   { id: 'income', label: 'Dividendos' },
   { id: 'concentration', label: 'Concentración' },
+  { id: 'anomalies', label: 'Cambios raros' },
+  { id: 'recurring', label: 'Suscripciones' },
+  { id: 'summaries', label: 'Resúmenes' },
 ];
 
 const REASON: Record<string, string> = {
