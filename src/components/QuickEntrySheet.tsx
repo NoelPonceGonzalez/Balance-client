@@ -11,6 +11,7 @@ import { PlatformLogo } from '@/components/PlatformLogo';
 import { SearchPick, type PickOption } from '@/components/SearchPick';
 import { AmountField } from '@/components/finance/AmountField';
 import { ActionBar, FormGroup, Notice, OpSummary, RowDate, RowStatic, RowSwitch, RowText, VerbChips, type SaveState, type SummaryLine } from '@/components/finance/FormKit';
+import { CategoryHint } from '@/components/finance/CategoryHint';
 import type { SheetAccount } from '@/components/EntrySheet';
 import { api, ApiError } from '@/lib/api';
 import { growFrom } from '@/lib/flip';
@@ -390,6 +391,8 @@ export function QuickEntrySheet({ accounts, recent, onClose, onSaved, origin }: 
                   </p>
                 )}
                 <RowText id={`${ids}-note`} label="Nota" placeholder="Opcional" maxLength={500} value={description} onChange={(next) => { setDuplicate(''); setDescription(next); }} />
+                {/* MACROFASE 05: categoría sugerida (discreta; nunca cambia el tipo ni se aplica sola). */}
+                <CategoryHint description={description} category={category} direction={mode === 'income' ? 'in' : 'out'} kind={meaning || null} amount={Number(amount) > 0 ? Number(amount) : null} onApply={(next) => { reset(); setCategory(next); }} />
               </FormGroup>
 
               <VerbChips

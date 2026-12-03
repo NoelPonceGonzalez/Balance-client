@@ -8,6 +8,7 @@ import { Modal } from '@/components/Modal';
 import { FormGroup, Notice, VerbChips } from '@/components/finance/FormKit';
 import { Line, Section, money } from '@/components/finance/Figures';
 import { api, ApiError } from '@/lib/api';
+import { suggestCategories } from '@/lib/category-suggest';
 import { createIntent } from '@/lib/idempotency';
 import { readCsv } from '@/lib/csv-read';
 import { readXlsx } from '@/lib/xlsx-read';
@@ -58,6 +59,9 @@ export function ImportSheet({ hidden = false, onClose }: { hidden?: boolean; onC
   const [result, setResult] = useState<{ saved: number; parts: number; failedPart: number | null; message: string } | null>(null);
   const [history, setHistory] = useState<History[]>([]);
   const [intent] = useState(() => createIntent('imports'));
+  // MACROFASE 05: categorías sugeridas para las filas sin categoría; solo se usan si el usuario lo marca.
+  const [catHints, setCatHints] = useState<Record<number, string>>({});
+  const [useHints, setUseHints] = useState(false);
 
   const loadHistory = async () => {
     try {
@@ -151,6 +155,21 @@ export function ImportSheet({ hidden = false, onClose }: { hidden?: boolean; onC
     }
   };
 
+  const suggestFor = async (items: { row: number; description: string; amount: number; type: 'income' | 'expense'; category: string }[]) => {
+    try {
+      const need = items.filter((item) => !item.category && item.description).slice(0, 300);
+      const found: Record<number, string> = {};
+      for (let start = 0; start < need.length; start += 100) {
+        const part = need.slice(start, start + 100);
+        const out = await suggestCategories(part.map((item) => ({ description: item.description, amount: item.amount, direction: item.type === 'income' ? 'in' : 'out' })));
+        part.forEach((item, index) => { const name = out[index]?.category; if (name) found[item.row] = name; });
+      }
+      setCatHints(found);
+    } catch {
+      setCatHints({});
+    }
+  };
+
   const choose = (row: number, patch: Partial<RowChoice>) => {
     setChoices((current) => ({ ...current, [row]: { ...(current[row] || { include: true, type: null, confirm: false }), ...patch } }));
     setChecked(false);
@@ -168,6 +187,7 @@ export function ImportSheet({ hidden = false, onClose }: { hidden?: boolean; onC
       }
       setVerdicts(found);
       setChecked(true);
+      void suggestFor(ready.candidates);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : saveErrorText(err));
     } finally {
@@ -181,7 +201,8 @@ export function ImportSheet({ hidden = false, onClose }: { hidden?: boolean; onC
     setError('');
     let saved = 0;
     for (let index = 0; index < parts.length; index += 1) {
-      const body = { accountId, fileName: file.name, fileKind: file.kind, fileHash: file.hash, part: index + 1, parts: parts.length, rows: parts[index], confirmed: parts[index].filter((item) => choices[item.row]?.confirm).map((item) => item.row) };
+      const rowsOut = parts[index].map((item) => (useHints && !item.category && catHints[item.row] ? { ...item, category: catHints[item.row] } : item));
+      const body = { accountId, fileName: file.name, fileKind: file.kind, fileHash: file.hash, part: index + 1, parts: parts.length, rows: rowsOut, confirmed: parts[index].filter((item) => choices[item.row]?.confirm).map((item) => item.row) };
       try {
         const data = await api<{ imported: number }>('/api/imports', { method: 'POST', body: JSON.stringify(body), idempotencyKey: intent.keyFor([file.hash, accountId, index, body.rows.map((item) => [item.row, item.type, item.amount])]) });
         intent.settle();
@@ -275,6 +296,12 @@ export function ImportSheet({ hidden = false, onClose }: { hidden?: boolean; onC
 
             <Section title={`Vista previa · ${mapped.length} filas`} aside={<button type="button" onClick={() => { setChoices(typesFromSign(mapped, choices)); setChecked(false); }} className="text-[13px] font-semibold text-slate-900 underline-offset-2 hover:underline dark:text-white">Tipo según el signo</button>}>
               <p className="mb-2 text-[12px] font-medium text-slate-500">El signo no decide solo: elige ingreso o gasto en cada fila, o pulsa «Tipo según el signo» para aplicarlo a todas y revisa.</p>
+              {Object.keys(catHints).length > 0 && (
+                <label className="mb-2 flex items-center gap-2 text-[13px] font-medium text-slate-600 dark:text-slate-300">
+                  <input type="checkbox" checked={useHints} onChange={(event) => setUseHints(event.target.checked)} />
+                  Usar las {Object.keys(catHints).length} categorías sugeridas en las filas sin categoría (solo categoría; el tipo no cambia)
+                </label>
+              )}
               <ul className="divide-y divide-slate-100 dark:divide-white/[0.08]">
                 {preview.map((row) => {
                   const choice = choices[row.row] || { include: true, type: null, confirm: false };
@@ -290,6 +317,7 @@ export function ImportSheet({ hidden = false, onClose }: { hidden?: boolean; onC
                           </div>
                           <p className="text-[12px] font-medium text-slate-500">{row.date ? formatDay(row.date) : 'Sin fecha'} · fila {row.row}{row.externalId ? ` · ${row.externalId}` : ''}</p>
                           {row.problems.length > 0 && <p className="text-[12px] font-semibold text-[#ea3943]">{row.problems.join(' · ')}</p>}
+                          {!row.category && catHints[row.row] && <p className="text-[12px] font-medium text-slate-500">Categoría sugerida: {catHints[row.row]}{useHints ? '' : ' (sin aplicar)'}</p>}
                           {verdict && verdict.kind !== 'new' && (
                             <p className={cn('text-[12px] font-semibold', verdict.blocked || verdict.needsConfirm ? 'text-amber-600 dark:text-amber-300' : 'text-slate-500')}>
                               {VERDICT_TEXT[verdict.kind]}

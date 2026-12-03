@@ -11,6 +11,7 @@ import { PlatformLogo } from '@/components/PlatformLogo';
 import { SearchPick, type PickOption } from '@/components/SearchPick';
 import { AmountField } from '@/components/finance/AmountField';
 import { ActionBar, FormGroup, Notice, OpSummary, RowDate, RowStatic, RowSwitch, RowText, TransferRoute, VerbChips, type SaveState, type SummaryLine } from '@/components/finance/FormKit';
+import { CategoryHint } from '@/components/finance/CategoryHint';
 import { PieceLogo } from '@/components/finance/PieceLogo';
 import { growFrom, playFlip } from '@/lib/flip';
 import { api, ApiError } from '@/lib/api';
@@ -483,6 +484,8 @@ export function EntrySheet({ accounts, pieces, accountId, verb, allowed, editing
             <FormGroup>
               {showConcept && <RowText id={`${ids}-concept`} label="Concepto" placeholder="Opcional" value={extra.description} onChange={(next) => setExtraField('description', next)} />}
               {showConcept && <RowText id={`${ids}-category`} label="Categoría" placeholder="Opcional" list={`${ids}-categories`} value={extra.category} onChange={(next) => setExtraField('category', next)} />}
+              {/* MACROFASE 05: categoría sugerida (discreta; nunca cambia el tipo ni se aplica sola). */}
+              {showConcept && <CategoryHint description={extra.description} category={extra.category} direction={active === 'in' ? 'in' : 'out'} onApply={(next) => setExtraField('category', next)} />}
               <RowDate id={`${ids}-date`} label="Fecha" value={extra.date} onChange={(next) => setExtraField('date', next)} />
               {showApply && (
                 <RowSwitch
