@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Shell, type Section } from '@/components/Shell';
 import { api, ApiError } from '@/lib/api';
 import { clearSession, hasRefresh } from '@/lib/session';
+import { forgetLaunch, lockHint, rememberLaunch, setChromeColor } from '@/lib/launch';
 import { forgetWallets, loadWallets } from '@/lib/wallet-accounts';
 import { announcePushUser, disablePhonePush, dropStalePush } from '@/lib/push';
 import type { User } from '@/lib/types';
@@ -21,8 +22,11 @@ import { QuietLoad, arriveTokenNow, beginArrive } from '@/components/QuietLoad';
 function applyTheme(theme: User['theme']) {
   const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
+  document.documentElement.classList.toggle('light', !dark);
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 }
+
+const isDark = () => document.documentElement.classList.contains('dark');
 
 const SECTIONS: Section[] = ['dashboard', 'market', 'plans', 'movements', 'settings'];
 
@@ -34,6 +38,8 @@ function savedSection(): Section {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
+  // M06.5 (F.3): con sesión guardada y código activado, el teclado del código sale ya, mientras el servidor valida.
+  const [early] = useState(lockHint);
   const [offline, setOffline] = useState(false);
   const [section, setSection] = useState<Section>(savedSection);
   const [home, setHome] = useState(0);
@@ -103,6 +109,7 @@ export default function App() {
         if (status === 401 || status === 403) {
           void disablePhonePush().catch(() => undefined);
           clearSession();
+          forgetLaunch();
           setUser(null);
           setOffline(false);
         } else {
@@ -187,16 +194,20 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    // Mientras se valida la sesión no se toca el tema: lo ha puesto /boot.js con el de la última sesión.
+    if (!ready) return;
     if (!user) {
       forgetWallets();
       document.documentElement.classList.remove('dark');
+      document.documentElement.classList.add('light');
       document.documentElement.style.colorScheme = 'light';
       return;
     }
     applyTheme(user.theme || 'system');
+    rememberLaunch(user);
     if (!bookOpen) return;
     void loadWallets().catch(() => undefined);
-  }, [user, bookOpen]);
+  }, [user, bookOpen, ready]);
 
   // Privacidad de los avisos (2026-11-27): el service worker sabe de quién es la sesión abierta y, sin sesión,
   // este navegador deja de estar suscrito aunque la baja del cierre de sesión no llegara.
@@ -218,6 +229,7 @@ export default function App() {
     const closing = hasRefresh() ? api('/api/auth/logout', { method: 'POST' }).catch(() => undefined) : Promise.resolve();
     void Promise.all([closing, disablePhonePush().catch(() => undefined)]).finally(() => {
       clearSession();
+      forgetLaunch();
       sessionStorage.removeItem('pat_gate');
       sessionStorage.removeItem('pat_open');
       setOpened(false);
@@ -226,21 +238,34 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!ready) return;
+    // La pantalla de arranque se retira en cuanto hay algo de Balance que enseñar (sin tiempos mínimos).
+    if (!ready && !early) return;
     const boot = document.getElementById('boot');
     if (!boot) return;
     boot.classList.add('is-done');
-    const timer = window.setTimeout(() => boot.remove(), 460);
+    const timer = window.setTimeout(() => boot.remove(), 240);
     return () => window.clearTimeout(timer);
-  }, [ready]);
+  }, [ready, early]);
+
+  // Barra del sistema: color de la entrada mientras se ve el arranque, el acceso o el código; el de la app, dentro.
+  const inside = Boolean(ready && user && bookLive);
+  const themeNow = user?.theme;
+  useEffect(() => {
+    setChromeColor(inside ? 'app' : 'entry', isDark());
+  }, [inside, themeNow]);
 
   // La cámara se descarga aparte del Resumen y se precarga cuando el navegador está libre.
   useCameraPreload(Boolean(ready && user));
 
-  if (!ready) return null;
+  if (!ready) {
+    // Mientras se valida la sesión: el código de acceso (si la cuenta lo tenía) o, si ya se ha metido, la llegada.
+    // No se enseña ningún dato: el código se comprueba en el servidor y, si la sesión no vale, se vuelve a la entrada.
+    if (!early) return null;
+    return opened ? <QuietLoad kind="screen" /> : <AppLock key="open" mode="open" onUser={setUser} onOpen={() => setOpened(true)} />;
+  }
   if (offline && !user) {
     return (
-      <div className="grid h-dvh place-items-center bg-white px-6">
+      <div className="grid h-dvh place-items-center bg-[#f6f3ee] px-6 text-[#1c1915]">
         <div className="max-w-sm">
           <h1 className="text-xl font-semibold tracking-tight">La sesión sigue guardada</h1>
           <p className="mt-2 text-sm leading-6 text-slate-500">No hay conexión con el servidor. Cuando vuelva, entras sin repetir la contraseña.</p>
@@ -254,12 +279,13 @@ export default function App() {
   if (!user) return <LoginView onLogin={(next) => { setOffline(false); setOpened(sessionStorage.getItem('pat_open') === '1'); setSection('dashboard'); setHome((value) => value + 1); setUser(next); }} />;
 
   if (user.lock === false) {
-    return <AppLock mode="create" onUser={setUser} onOpen={() => setOpened(true)} />;
+    return <AppLock key="create" mode="create" onUser={setUser} onOpen={() => setOpened(true)} />;
   }
 
   if (user.lock === true && !bookOpen) {
     return (
       <AppLock
+        key="open"
         mode="open"
         onUser={setUser}
         onOpen={() => setOpened(true)}
@@ -308,7 +334,8 @@ export default function App() {
           }}
         />
       )}
-      <DeviceAccess />
+      {/* M06.5: la petición de permisos espera a que el Resumen haya llegado (antes la tapaba la cortina). */}
+      {!opening && <DeviceAccess />}
       <SheetWarmup enabled={Boolean(ready && user)} />
       <CameraLayer
         open={ticket}
@@ -319,7 +346,7 @@ export default function App() {
     </Shell>
     {opening && (
       <div id="arrive" className="arrive-hold">
-        <QuietLoad kind="screen" />
+        <QuietLoad kind="arrive" />
       </div>
     )}
     </>

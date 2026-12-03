@@ -261,11 +261,11 @@ export function AppLock({
         <motion.div layout className="flex items-center gap-3">
           <motion.div
             layout
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-[1.15rem] bg-white text-black shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_12px_28px_rgba(0,0,0,0.08)]"
+            className="grid h-12 w-12 shrink-0 place-items-center"
             animate={passed ? { scale: 1.04 } : { scale: 1 }}
             transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 260, damping: 18 }}
           >
-            <Mark size={22} />
+            <Mark size={40} />
           </motion.div>
           <AnimatePresence>
             {passed && (

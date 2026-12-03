@@ -47,11 +47,11 @@ export function LoginView({ onLogin }: { onLogin: (user: AppUser, token: string)
   };
 
   return (
-    <div className="auth-scroll relative bg-white text-slate-950">
+    <div className="auth-scroll relative bg-[#f6f3ee] text-slate-950">
       <div className="mx-auto flex min-h-full w-full max-w-[26rem] flex-col justify-center px-6 py-14">
         <div className="mb-10">
-          <div className="mb-7 grid h-11 w-11 place-items-center rounded-xl bg-white text-black shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_12px_28px_rgba(0,0,0,0.08)]">
-            <Mark size={24} />
+          <div className="mb-6 text-[#1c1915]">
+            <Mark size={40} />
           </div>
           <h1 className="text-[1.75rem] font-semibold tracking-tight">Balance</h1>
           <p className="mt-2 text-sm leading-6 text-slate-500">Entras con tu usuario. Si aún no tienes código, la siguiente pantalla se queda hasta que lo guardes.</p>
