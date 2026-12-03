@@ -4,7 +4,7 @@ import { matchesSearch, useDockSearch } from '@/components/dock/dock-search';
 import { bindHold, HoldMenu, holdItemClass, placeMenu } from '@/components/HoldMenu';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, GripVertical, ImageIcon, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, GripVertical, Home, ImageIcon, Layers, MoreHorizontal, Pencil, PiggyBank, Plane, Plus, ShoppingBag, Trash2, TrendingUp, Users, type LucideIcon } from 'lucide-react';
 import { ModalClose, modalPanelClass, Overlay } from '@/components/Modal';
 import { OriginGlyph, OriginPicker } from '@/components/OriginMark';
 import { PlatformLogo } from '@/components/PlatformLogo';
@@ -1284,13 +1284,26 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
                     <PlanCorner balance={balance} target={item.plan.targetAmount} delta={delta} beat={beat} />
                   )}
                 </span>
-                <span className="mt-2 block text-[11px] font-semibold text-slate-400">{kindLabel(item.plan)}</span>
+                <span className="mt-2 block text-[11px] font-semibold text-slate-400">{kindLabel(item.plan)}{!done && item.plan.monthlySavings > 0 ? ` · ${formatEur(item.plan.monthlySavings)} al mes` : ''}</span>
                 <span data-flip="value" className="mt-3 block whitespace-nowrap text-[1.65rem] font-semibold leading-none tabular-nums tracking-tight"><SoftEur value={balance} /></span>
                 {jointLine(item.forecast, site) && <span className="mt-2 block text-[12px] font-medium leading-snug text-slate-400">{jointLine(item.forecast, site)}</span>}
                 <span data-flip="bar" className="mt-4 block h-0.5 overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
                   <span className={cn('block h-full rounded-full transition-[width] duration-700', done ? 'bg-[#16c784]' : 'bg-slate-900 dark:bg-white')} style={{ width: `${barWidth(balance, item.plan.targetAmount)}%` }} />
                 </span>
-                <span className="mt-2 block text-[13px] font-medium text-slate-400">{done ? `Llegó el ${shortDay(done.day)}` : `Objetivo ${formatEur(item.plan.targetAmount)}`}</span>
+                {/* M06.5 (C.2): lo que falta y cuándo se llega, sin entrar. La fecha es la previsión del servidor y se dice como tal. */}
+                {(() => {
+                  const target = item.plan.targetAmount;
+                  const left = target > 0 ? Math.max(0, Math.round((target - balance) * 100) / 100) : 0;
+                  const arrival = done ? null : arrivalNote(item.forecast.estimatedDate, item.plan.targetDate);
+                  return (
+                    <span className="mt-2 flex items-baseline justify-between gap-3 text-[13px] font-medium text-slate-400">
+                      <span className="min-w-0 truncate">
+                        {done ? `Llegó el ${shortDay(done.day)}` : target > 0 ? (left > 0 ? `Faltan ${formatEur(left)} de ${formatEur(target)}` : `Objetivo ${formatEur(target)} alcanzado`) : 'Sin objetivo'}
+                      </span>
+                      {arrival && <span className={cn('shrink-0 text-[12px]', arrival.className)}>{arrival.text.replace('Llegas el', 'Previsto')}</span>}
+                    </span>
+                  );
+                })()}
               </div>
             );
           })}
@@ -1614,12 +1627,31 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
 
 type PlanStep = 'tipo' | 'campo' | 'nombre' | 'cuenta' | 'partida' | 'nomina' | 'aportado' | 'ritmo' | 'meta' | 'fechas' | 'apuntes' | 'compras' | 'avisos';
 
-const PLAN_KINDS: { kind: Kind; title: string; hint: string; tandas?: boolean }[] = [
-  { kind: 'liquidez', title: 'Llegar a un líquido', hint: 'Un colchón en una cuenta.' },
-  { kind: 'inversion', title: 'Subir una inversión', hint: 'Cripto, ETF o acciones.' },
-  { kind: 'inversion', title: 'Comprar cripto por tandas', hint: 'Balance vigila el precio y te avisa cuándo comprar.', tandas: true },
-  { kind: 'patrimonio', title: 'Comprar algo', hint: 'Un reloj o unos guantes.' },
-  { kind: 'gastos', title: 'Repartir', hint: 'Entre varias personas.' },
+/**
+ * M06.5 (B.1): qué plan es. Cada opción dice para qué sirve y qué va a pedir. Los cuatro «con otras personas» son el
+ * mismo reparto de siempre (mismos cálculos y permisos): solo cambian el ejemplo de nombre y la explicación.
+ */
+type PlanChoice = { kind: Kind; title: string; hint: string; asks: string; icon: LucideIcon; tandas?: boolean; example?: string };
+const PLAN_GROUPS: { title: string; note?: string; items: PlanChoice[] }[] = [
+  {
+    title: 'Para ti',
+    items: [
+      { kind: 'liquidez', title: 'Ahorrar para una meta', hint: 'Un colchón, un viaje o la entrada de un piso.', asks: 'Cuenta, ritmo, cifra y fecha', icon: PiggyBank },
+      { kind: 'patrimonio', title: 'Comprar algo', hint: 'Un reloj, una moto, unos guantes.', asks: 'Qué es, cuánto cuesta y cuándo', icon: ShoppingBag },
+      { kind: 'inversion', title: 'Hacer crecer una inversión', hint: 'Cripto, ETF o acciones hasta una cifra.', asks: 'Cuenta, ritmo, cifra y fecha', icon: TrendingUp },
+      { kind: 'inversion', title: 'Comprar cripto por tandas', hint: 'Balance vigila el precio y te avisa cuándo comprar.', asks: 'Cuenta, tandas y avisos', icon: Layers, tandas: true },
+    ],
+  },
+  {
+    title: 'Con otras personas',
+    note: 'Invitas con un enlace. Cada gasto se reparte a partes iguales, por importes o por porcentajes.',
+    items: [
+      { kind: 'gastos', title: 'Viaje', hint: 'Vuelos, casa y cenas entre los que vais.', asks: 'Nombre y, si quieres, un bote', icon: Plane, example: 'Viaje a Italia' },
+      { kind: 'gastos', title: 'Pareja u hogar', hint: 'Alquiler, compra y facturas.', asks: 'Nombre y, si quieres, un bote', icon: Home, example: 'Casa' },
+      { kind: 'gastos', title: 'Amigos o grupo', hint: 'Cenas, regalos o un bote común.', asks: 'Nombre y, si quieres, un bote', icon: Users, example: 'Cena del viernes' },
+      { kind: 'gastos', title: 'Evento', hint: 'Una boda, un cumpleaños o una despedida.', asks: 'Nombre y, si quieres, un bote', icon: CalendarDays, example: 'Cumple de Sara' },
+    ],
+  },
 ];
 
 function planSteps(kind: Kind, linked: boolean, tandas = false): PlanStep[] {
@@ -1692,6 +1724,7 @@ function PlanDraft({
 }) {
   const [stepId, setStepId] = useState<PlanStep>('tipo');
   const [picked, setPicked] = useState(editing);
+  const [example, setExample] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const linked = draft.linkedAccountIds.length > 0;
@@ -1709,7 +1742,8 @@ function PlanDraft({
     }
   }, [draft.kind, draft.linkedAccountIds.length, draft.tandas, picked, stepId]);
 
-  const chooseKind = (kind: Kind, tandas = false) => {
+  const chooseKind = (kind: Kind, tandas = false, nameExample = '') => {
+    setExample(nameExample);
     setPicked(true);
     setNote('');
     setDraft({
@@ -1807,20 +1841,30 @@ function PlanDraft({
         )}
         <div className="mt-5">
         {step === 'tipo' && (
-          <div className="divide-y divide-slate-200/80 overflow-hidden rounded-2xl border border-slate-200/70 bg-white/80 dark:divide-white/10 dark:border-white/10 dark:bg-white/[0.04]">
-            {PLAN_KINDS.map((item) => (
-              <button
-                key={item.title}
-                type="button"
-                onClick={() => chooseKind(item.kind, item.tandas === true)}
-                className="flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-slate-50 dark:hover:bg-white/5"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-slate-800 dark:text-slate-100">{item.title}</span>
-                  <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">{item.hint}</span>
-                </span>
-                <ChevronRight size={16} className="shrink-0 text-slate-300" />
-              </button>
+          <div className="-mx-1 max-h-[min(62dvh,34rem)] space-y-5 overflow-y-auto px-1 pb-1">
+            {PLAN_GROUPS.map((group) => (
+              <section key={group.title} aria-label={group.title}>
+                <h4 className="px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">{group.title}</h4>
+                {group.note && <p className="mt-1 px-1 text-[12px] leading-snug text-slate-400">{group.note}</p>}
+                <div className="mt-2 divide-y divide-slate-100 dark:divide-white/[0.08]">
+                  {group.items.map((item) => (
+                    <button
+                      key={item.title}
+                      type="button"
+                      onClick={() => chooseKind(item.kind, item.tandas === true, item.example || '')}
+                      className="flex w-full items-center gap-3 rounded-xl px-1 py-3 text-left transition-colors active:bg-slate-50 dark:active:bg-white/[0.04]"
+                    >
+                      <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700 dark:bg-white/[0.08] dark:text-slate-200"><item.icon size={17} strokeWidth={1.8} /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-semibold text-slate-900 dark:text-slate-100">{item.title}</span>
+                        <span className="mt-0.5 block text-[12px] leading-snug text-slate-500 dark:text-slate-400">{item.hint}</span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-slate-400 dark:text-slate-500">Te pide: {item.asks.charAt(0).toLowerCase() + item.asks.slice(1)}</span>
+                      </span>
+                      <ChevronRight size={16} className="shrink-0 text-slate-300 dark:text-slate-600" />
+                    </button>
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
         )}
@@ -1840,7 +1884,7 @@ function PlanDraft({
           </div>
         )}
         {step === 'nombre' && (
-          <Input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder={draft.kind === 'gastos' ? 'Cena' : draft.kind === 'patrimonio' ? 'Guantes' : draft.tandas ? 'Inversión cripto' : 'Plan 10k'} autoFocus />
+          <Input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder={draft.kind === 'gastos' ? (example || 'Cena') : draft.kind === 'patrimonio' ? 'Guantes' : draft.tandas ? 'Inversión cripto' : 'Plan 10k'} autoFocus />
         )}
         {step === 'compras' && (
           <div className="grid max-h-72 gap-2 overflow-y-auto">

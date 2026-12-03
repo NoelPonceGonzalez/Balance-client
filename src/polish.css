@@ -1,0 +1,30 @@
+/* MACROFASE 06.5 — estilos del repaso visual. Van aparte de index.css a propósito: index.css forma parte de los
+   archivos protegidos del dock (su huella no puede cambiar) y aquí no hay nada del dock ni del Liquid Glass. */
+
+/* (D) Tonos de participante en planes compartidos. Tú, la tinta; el resto, por su sitio en el grupo
+   (lib/trip-view.ts). Suaves a propósito: informan sin competir con las cifras. */
+:root {
+  --trip-you: #343434;
+  --trip-1: #8295ad;
+  --trip-2: #a6bda8;
+  --trip-3: #d3bd9e;
+  --trip-4: #b8a6c6;
+  --trip-5: #c9a39c;
+  --trip-6: #9dbdc2;
+  --trip-7: #c4c09a;
+}
+html.dark {
+  --trip-you: #f0f0f0;
+  --trip-1: #91a5bf;
+  --trip-2: #abc4ad;
+  --trip-3: #dac5a7;
+  --trip-4: #c1b0cd;
+  --trip-5: #d2aca5;
+  --trip-6: #a7c8cd;
+  --trip-7: #cdc9a3;
+}
+
+/* (D.6) Los tramos de la barra de aportaciones cambian de ancho con suavidad cuando llegan datos nuevos.
+   El primer dibujo es inmediato: nada espera a una animación. */
+.trip-seg { transition: flex-grow 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) { .trip-seg { transition: none; } }

@@ -14,6 +14,7 @@ import type { PlanRow, TripExpense, TripSplit } from '@/lib/types';
 import { tripStatus, type TripDebt, type TripTone } from '@/lib/trip-status';
 import { checkSplit, partsFrom, type SplitMode } from '@/lib/together-view';
 import { TogetherSheet } from '@/components/TogetherSheet';
+import { TripAvatars, TripBar, TripLegend, TripTable, tripTones } from '@/components/TripSummary';
 
 type PayStatus = 'preview' | 'pending' | 'awaiting_confirmation' | 'confirmed' | 'disputed';
 
@@ -85,37 +86,9 @@ const chipOn = 'border-slate-200 bg-slate-100 text-slate-800 dark:border-white/1
 
 function Mark({ name, color, light = false }: { name: string; color: string; light?: boolean }) {
   return (
-    <span className={cn('grid shrink-0 place-items-center rounded-full font-semibold text-white', light ? 'h-7 w-7 text-[11px]' : 'h-10 w-10 text-sm')} style={{ background: color }}>
+    <span className={cn('grid shrink-0 place-items-center rounded-full font-semibold', color === 'var(--trip-you)' ? 'text-[var(--app-bg)]' : 'text-[#1c1c1e]', light ? 'h-7 w-7 text-[11px]' : 'h-10 w-10 text-sm')} style={{ background: color }}>
       {(name.trim().slice(0, 1) || '?').toUpperCase()}
     </span>
-  );
-}
-
-function spotsOf(people: TripSplit['people']) {
-  const max = Math.max(1, ...people.map((person) => Math.abs(person.net)));
-  const even = people.every((person) => Math.abs(person.net) < 0.005);
-  const span = Math.min(36, Math.max(0, people.length - 1) * 6);
-  return people.map((person, index) => ({
-    person,
-    x: even ? 50 + (people.length <= 1 ? 0 : (index / (people.length - 1) - 0.5) * span) : 50 + (person.net / max) * 42,
-  }));
-}
-
-function StandLine({ people, open, onToggle }: { people: TripSplit['people']; open: boolean; onToggle: () => void }) {
-  const spots = spotsOf(people);
-  return (
-    <button type="button" onClick={onToggle} aria-expanded={open} aria-label="Dónde está cada uno" className="relative block h-5 w-full text-left">
-      <span className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-slate-900/10 dark:bg-white/15" />
-      {spots.map(({ person, x }) => (
-        <span
-          key={person.id}
-          className="absolute top-1/2 grid h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-[8px] font-semibold text-white ring-2 ring-[var(--app-bg)]"
-          style={{ left: `${x}%`, background: person.color }}
-        >
-          {(person.name.trim().slice(0, 1) || '?').toUpperCase()}
-        </span>
-      ))}
-    </button>
   );
 }
 
@@ -124,37 +97,44 @@ export function TripFace({ plan, split, onMenu, userId = '' }: { plan: PlanRow; 
   const phase = phaseOf(plan);
   // F.4.A: quién debe a quién, con los importes que ya calcula el servidor (no se recalcula aquí).
   const status = tripStatus(plan, split, userId);
+  const count = (plan.tripExpenses || []).length;
   return (
     <>
-      <span className="flex items-start justify-between gap-2">
-        <span data-flip="name" className="min-w-0 truncate text-sm font-semibold">{plan.name}</span>
-        <button
-          type="button"
-          data-menu
-          aria-label="Editar o eliminar"
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation();
-            onMenu(event.currentTarget.getBoundingClientRect());
-          }}
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate-400"
-        >
-          <span className="text-base leading-none">···</span>
-        </button>
+      <span className="flex items-center justify-between gap-2">
+        <span data-flip="name" className="min-w-0 truncate text-[15px] font-semibold">{plan.name}</span>
+        <span className="flex shrink-0 items-center gap-1">
+          {people.length > 0 && <TripAvatars people={people} userId={userId} />}
+          <button
+            type="button"
+            data-menu
+            aria-label="Editar o eliminar"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              onMenu(event.currentTarget.getBoundingClientRect());
+            }}
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate-400"
+          >
+            <span className="text-base leading-none">···</span>
+          </button>
+        </span>
       </span>
-      <span className="mt-2 block text-[11px] font-semibold text-slate-400">Reparto</span>
-      <span data-flip="value" className="mt-1 block whitespace-nowrap text-[clamp(1.35rem,6.2vw,1.85rem)] font-semibold leading-none tabular-nums sm:text-[28px]">{formatEur(split?.totalSpent || 0)}</span>
+      {/* M06.5 (C.1): la situación se entiende sin entrar. Importes del servidor; aquí no se recalcula nada. */}
+      <span className="mt-1 block text-[11px] font-semibold text-slate-400">
+        {people.length} {people.length === 1 ? 'participante' : 'participantes'} · {count} {count === 1 ? 'gasto' : 'gastos'}{phase === 'settling' ? ' · En liquidación' : phase === 'done' ? ' · Completado' : ''}
+      </span>
+      <span data-flip="value" className="mt-3 block whitespace-nowrap text-[1.65rem] font-semibold leading-none tabular-nums tracking-tight">{formatEur(split?.totalSpent || 0)}</span>
       {split?.budget && split.budget.budget > 0 && (
-        <span className={cn('mt-1 block text-[11px] font-semibold', split.budget.left < -0.004 ? 'text-[#ea3943]' : 'text-slate-500')}>Quedan {formatEur(split.budget.left)}</span>
+        <span className={cn('mt-1.5 block text-[12px] font-medium', split.budget.left < -0.004 ? 'text-[#ea3943]' : 'text-slate-400')}>Quedan {formatEur(split.budget.left)} del presupuesto</span>
       )}
-      <span className="relative mt-3 block h-1.5">
-        <span className="block h-1.5 rounded-full bg-slate-200/80 dark:bg-white/10" />
-        {spotsOf(people).map(({ person, x }) => (
-          <span key={person.id} className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white dark:ring-slate-900" style={{ left: `${x}%`, background: person.color }} />
-        ))}
-      </span>
-      <span className={cn('mt-2 block truncate text-[11px] font-semibold', toneClass(status.tone))}>{status.line}</span>
-      {status.extra.length > 0 && <span className="mt-0.5 block truncate text-[11px] font-medium text-slate-500">{status.extra.join(' · ')}</span>}
+      {people.length > 0 && (
+        <>
+          <TripBar people={people} userId={userId} className="mt-4" />
+          <TripLegend people={people} userId={userId} />
+        </>
+      )}
+      <span className={cn('mt-3 block truncate text-[14px] font-semibold', toneClass(status.tone))}>{status.line}</span>
+      {status.extra.length > 0 && <span className="mt-0.5 block truncate text-[12px] font-medium text-slate-500 dark:text-slate-400">{status.extra.join(' · ')}</span>}
     </>
   );
 }
@@ -194,7 +174,6 @@ export function TripPlan({
   const [potOn, setPotOn] = useState(false);
   const [carry, setCarry] = useState('');
   const [carryOn, setCarryOn] = useState(false);
-  const [peopleOpen, setPeopleOpen] = useState(false);
   const [banks, setBanks] = useState<{ id: string; name: string }[]>([]);
   const [ticketBank, setTicketBank] = useState<Record<string, string>>({});
   const mineTickets = expenses.filter((expense) => expense.charge === 'pending' && String(expense.paidBy) === userId);
@@ -227,7 +206,10 @@ export function TripPlan({
   const nameOf = (id: string) => people.find((person) => person.id === String(id))?.name
     || expenses.find((expense) => String(expense.paidBy) === String(id))?.paidByName
     || 'Alguien';
-  const colorOf = (id: string) => people.find((person) => person.id === String(id))?.color || '#94a3b8';
+  // M06.5 (D.6): un tono estable por persona en todo el plan (barra, tabla, gastos, pagos).
+  const tones = tripTones(people, userId);
+  const toneOf = (id: string) => tones.get(String(id))?.fill || '#94a3b8';
+  const colorOf = toneOf;
 
   const pays: PayRow[] = phase === 'active'
     ? (split?.transfers || []).map((row, index) => ({
@@ -422,7 +404,6 @@ export function TripPlan({
             </button>
             <BalanceBadge className="h-5 w-5 rounded-[0.45rem]" />
             <span data-flip-to="name" className="truncate">{plan.name}</span>
-            <span data-flip-to="value" className="shrink-0 text-base font-semibold text-slate-900 dark:text-white">{formatEur(split?.totalSpent || 0)}</span>
           </span>
           <span className="flex shrink-0 items-center gap-3">
             {phase === 'active' && (
@@ -445,42 +426,38 @@ export function TripPlan({
             )}
           </span>
         </div>
-        <StandLine people={people} open={peopleOpen} onToggle={() => setPeopleOpen((value) => !value)} />
-        <p className="mt-1 flex items-center justify-between text-xs font-semibold text-slate-400">
-          <span>Paga</span>
-          <span className={phase === 'done' ? 'text-[#16c784]' : ''}>{phaseText}</span>
-          <span>Recibe</span>
-        </p>
       </div>
 
-      {/* F.4.A: tu situación en el reparto, sin entrar en cada persona. Gastado (te toca), adelantado (has pagado) y
-          deuda (lo pendiente) por separado; son los importes del servidor y no mueven dinero. */}
-      <section aria-label="Tu situación" className="rounded-2xl border border-slate-200/80 bg-white/70 px-3 py-3 dark:border-white/10 dark:bg-black/20">
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { label: 'Total compartido', value: split?.totalSpent || 0 },
-            { label: 'Has adelantado', value: me?.spent || 0 },
-            { label: 'Te toca', value: me?.share || 0 },
-          ].map((item) => (
-            <p key={item.label} className="min-w-0">
-              <span className="block truncate text-[11px] font-semibold text-slate-400">{item.label}</span>
-              <span className="mt-0.5 block truncate text-[15px] font-semibold tabular-nums text-slate-900 dark:text-white">{formatEur(item.value)}</span>
+      {/* M06.5 (D): resumen del plan compartido según la referencia aprobada. Responde, en este orden: cuánto hemos
+          gastado, cuánto ha pagado cada uno, cuánto le toca y cómo queda su saldo; y, destacado, lo tuyo.
+          Son los importes del servidor (split.people, transfers, settlements); no se recalcula ni se mueve dinero. */}
+      <section aria-label="Resumen del reparto">
+        <p className="text-[11px] font-semibold text-slate-400">
+          {people.length} {people.length === 1 ? 'participante' : 'participantes'} · {expenses.length} {expenses.length === 1 ? 'gasto' : 'gastos'} · {phaseText}
+        </p>
+        <p className="mt-3 text-[12px] font-medium text-slate-500 dark:text-slate-400">Gasto compartido</p>
+        <p className="mt-1 text-[2rem] font-semibold leading-none tabular-nums tracking-tight"><span data-flip-to="value">{formatEur(split?.totalSpent || 0)}</span></p>
+        {people.length > 0 && <TripBar people={people} userId={userId} className="mt-5" />}
+        {people.length > 0 && <TripTable people={people} userId={userId} onPerson={(id) => openPerson(id, 'pot')} />}
+        <div className="mt-4 border-t border-slate-100 pt-4 dark:border-white/[0.08]">
+          <p className={cn('text-[1.15rem] font-semibold leading-tight', toneClass(myStatus.tone))}>{myStatus.line}</p>
+          {me && (
+            <p className="mt-1 text-[12px] font-medium text-slate-500 dark:text-slate-400">
+              Has pagado {formatEur((me.spent || 0) + (me.contributed || 0))} y te tocan {formatEur(me.share || 0)}.
             </p>
-          ))}
+          )}
+          {(myStatus.debts.length > 1 || myStatus.debts.some((debt) => debt.status !== 'open')) && (
+            <ul className="mt-2.5 space-y-1.5">
+              {myStatus.debts.map((debt) => (
+                <li key={`${debt.direction}-${debt.otherId}`} className="flex items-baseline justify-between gap-3 text-[13px] font-medium text-slate-600 dark:text-slate-300">
+                  <span className="min-w-0 truncate">{debtText(debt)}</span>
+                  {DEBT_STATE[debt.status] && <span className={cn('shrink-0 text-[11px] font-semibold', debt.status === 'confirmed' ? 'text-[#16c784]' : debt.status === 'disputed' ? 'text-[#ea3943]' : 'text-slate-400')}>{DEBT_STATE[debt.status]}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {myStatus.extra.length > 0 && <p className="mt-2.5 text-[12px] font-medium text-slate-500 dark:text-slate-400">{myStatus.extra.join(' · ')}</p>}
         </div>
-        {(me?.contributed || 0) > 0 && <p className="mt-2 text-[11px] font-medium text-slate-400">Has aportado {formatEur(me?.contributed || 0)} al bote</p>}
-        <p className={cn('mt-3 text-sm font-semibold', toneClass(myStatus.tone))}>{myStatus.line}</p>
-        {myStatus.debts.length > 0 && (
-          <ul className="mt-1.5 space-y-1">
-            {myStatus.debts.map((debt) => (
-              <li key={`${debt.direction}-${debt.otherId}`} className="flex items-baseline justify-between gap-3 text-[12px] font-medium text-slate-600 dark:text-slate-300">
-                <span className="min-w-0 truncate">{debtText(debt)}</span>
-                {DEBT_STATE[debt.status] && <span className={cn('shrink-0 text-[11px] font-semibold', debt.status === 'confirmed' ? 'text-[#16c784]' : debt.status === 'disputed' ? 'text-[#ea3943]' : 'text-slate-400')}>{DEBT_STATE[debt.status]}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-        {myStatus.extra.length > 0 && <p className="mt-2 text-[11px] font-medium text-slate-500">{myStatus.extra.join(' · ')}</p>}
       </section>
 
       <section>
@@ -502,7 +479,7 @@ export function TripPlan({
           {budgetTotal === 0 && <p className="px-3 pt-3 text-[12px] font-medium text-slate-400">Cuando estéis allí, cada uno dice con cuánto está.</p>}
           {budgetRows.map((row) => (
             <button key={row.person.id} type="button" onClick={() => openPerson(row.person.id, 'carry')} className="flex w-full items-center gap-3 border-t border-slate-200/70 px-3 py-2.5 text-left dark:border-white/10">
-              <Mark name={row.person.name} color={row.person.color} light />
+              <Mark name={row.person.name} color={toneOf(row.person.id)} light />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{row.person.id === userId ? `${row.person.name} · tú` : row.person.name}</span>
                 <span className="mt-0.5 block text-[11px] font-medium text-slate-400">{row.pocket > 0 ? `Está con ${formatEur(row.pocket)}` : 'Todavía sin decirlo'}</span>
@@ -548,30 +525,6 @@ export function TripPlan({
         );
       })}
 
-      {peopleOpen && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/70 dark:border-white/10 dark:bg-black/20">
-          {people.map((person, index) => {
-            const positive = person.net > 0.004;
-            const negative = person.net < -0.004;
-            return (
-              <button key={person.id} type="button" onClick={() => openPerson(person.id, 'pot')} className={cn('flex w-full items-center gap-3 px-3 py-2.5 text-left', index > 0 && 'border-t border-slate-200/70 dark:border-white/10')}>
-                <Mark name={person.name} color={person.color} light />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{person.id === userId ? `${person.name} · tú` : person.name}</span>
-                  <span className="mt-0.5 block text-[11px] font-medium text-slate-400">
-                    Ha aportado {formatEur(person.contributed)}
-                    {(budgetRows.find((row) => row.person.id === person.id)?.pocket || 0) > 0 ? ` · Quedan ${formatEur(budgetRows.find((row) => row.person.id === person.id)?.left || 0)}` : ''}
-                  </span>
-                </span>
-                <span className={cn('shrink-0 text-right text-[13px] font-semibold', positive ? 'text-[#16c784]' : negative ? 'text-[#ea3943]' : 'text-slate-400')}>
-                  {positive ? `Recibe ${formatEur(person.net)}` : negative ? `Paga ${formatEur(-person.net)}` : 'En paz'}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       <section>
         <h3 className="mb-2 px-1 text-sm font-semibold">Gastos</h3>
         <div className="divide-y divide-slate-100 dark:divide-white/[0.08]">
@@ -583,7 +536,7 @@ export function TripPlan({
             const gone = !payer && Boolean(expense.paidByName);
             return (
               <button key={id} type="button" onClick={() => { if (phase === 'active') openExpense(expense); }} className={cn('-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-3 text-left transition-colors active:bg-slate-50 dark:active:bg-white/[0.04]', phase !== 'active' && 'cursor-default')}>
-                <Mark name={payerName || expense.name} color={payer?.color || '#94a3b8'} light />
+                <Mark name={payerName || expense.name} color={payer ? toneOf(payer.id) : '#94a3b8'} light />
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-[15px] font-semibold">{expense.name}</span>
@@ -628,7 +581,7 @@ export function TripPlan({
               <div className="mt-2 flex flex-wrap gap-2">
                 {people.map((person) => (
                   <button key={person.id} type="button" onClick={() => setDraft({ ...draft, paidBy: person.id })} className={cn('inline-flex items-center gap-2 rounded-full border px-3 py-2 text-[13px] font-bold', draft.paidBy === person.id ? chipOn : 'border-slate-200 bg-white text-slate-700 dark:border-white/10 dark:bg-slate-900')}>
-                    <Mark name={person.name} color={person.color} light />
+                    <Mark name={person.name} color={toneOf(person.id)} light />
                     {person.id === userId ? 'Tú' : person.name}
                   </button>
                 ))}
@@ -646,7 +599,7 @@ export function TripPlan({
                 <div className="mt-2 grid gap-2">
                   {people.map((person) => (
                     <label key={person.id} className="flex items-center justify-between gap-3 text-[14px] font-semibold">
-                      <span className="inline-flex items-center gap-2"><Mark name={person.name} color={person.color} light />{person.id === userId ? 'Tú' : person.name}</span>
+                      <span className="inline-flex items-center gap-2"><Mark name={person.name} color={toneOf(person.id)} light />{person.id === userId ? 'Tú' : person.name}</span>
                       <input inputMode="decimal" value={draft.parts[person.id] || ''} onChange={(event) => setDraft({ ...draft, parts: { ...draft.parts, [person.id]: event.target.value } })} placeholder={draft.mode === 'percent' ? '0 %' : '0,00 €'} aria-label={`Parte de ${person.name}`} className="w-24 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-right tabular-nums dark:border-white/10 dark:bg-slate-900" />
                     </label>
                   ))}
@@ -662,7 +615,7 @@ export function TripPlan({
                     const on = draft.among.includes(person.id);
                     return (
                       <button key={person.id} type="button" onClick={() => setDraft({ ...draft, among: on ? draft.among.filter((id) => id !== person.id) : [...draft.among, person.id] })} className={cn('inline-flex items-center gap-2 rounded-full border px-3 py-2 text-[13px] font-bold', on ? chipOn : 'border-slate-200 text-slate-400')}>
-                        <Mark name={person.name} color={on ? person.color : '#cbd5e1'} light />
+                        <Mark name={person.name} color={on ? toneOf(person.id) : '#cbd5e1'} light />
                         {person.id === userId ? 'Tú' : person.name}
                       </button>
                     );
@@ -681,7 +634,7 @@ export function TripPlan({
       {selectedPerson && (
         <Modal title={selectedPerson.id === userId ? `${selectedPerson.name} · tú` : selectedPerson.name} onClose={() => setPersonId(null)}>
           <div className="mb-4 flex items-center gap-3">
-            <Mark name={selectedPerson.name} color={selectedPerson.color} />
+            <Mark name={selectedPerson.name} color={toneOf(selectedPerson.id)} />
             <div>
               <p className="text-sm font-medium text-slate-500">Ha aportado {formatEur(selectedPerson.contributed)}</p>
               <p className={cn('text-lg font-semibold', selectedPerson.net > 0.004 ? 'text-[#16c784]' : selectedPerson.net < -0.004 ? 'text-[#ea3943]' : 'text-slate-500')}>
