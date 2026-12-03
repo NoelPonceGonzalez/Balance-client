@@ -22,7 +22,8 @@ const PCT = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1, minimumFr
 
 export function money(value: number | null | undefined, hidden = false): string {
   if (hidden) return '•••••';
-  return formatEur(value ?? null);
+  // M06.5.B (4): el negativo, con el mismo signo «−» que el resto de la app (Intl pone un guion corto).
+  return formatEur(value ?? null).replace(/^-/, '−');
 }
 
 export function signedMoney(value: number | null | undefined, hidden = false): string {
