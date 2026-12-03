@@ -8,6 +8,7 @@ import { Segmented } from '@/components/Segmented';
 import { Input } from '@/components/ui/Input';
 import { api } from '@/lib/api';
 import { storeSession } from '@/lib/session';
+import { currentPushEndpoint } from '@/lib/push';
 import { activateCamera, activatePush, phoneStatus, type Gate } from '@/lib/device';
 import { cn } from '@/lib/utils';
 import type { User } from '@/lib/types';
@@ -103,7 +104,9 @@ export function Settings({
     if (!window.confirm('Se cerrará Balance en tus otros móviles y ordenadores. Aquí sigues dentro.')) return;
     setError('');
     try {
-      const data = await api<{ token: string; refreshToken?: string; user: User }>('/api/auth/logout-all', { method: 'POST' });
+      // MACROFASE 06 (K): los demás dispositivos dejan también de recibir avisos; este conserva los suyos.
+      const keepEndpoint = await currentPushEndpoint().catch(() => null);
+      const data = await api<{ token: string; refreshToken?: string; user: User }>('/api/auth/logout-all', { method: 'POST', body: JSON.stringify({ keepEndpoint }) });
       storeSession(data);
       onUser(data.user);
       setOthersNote('Hecho: los demás dispositivos tendrán que volver a entrar.');

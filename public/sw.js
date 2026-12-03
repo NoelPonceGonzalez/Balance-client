@@ -19,7 +19,15 @@ self.addEventListener('message', (event) => {
   if (data.type !== 'balance-user') return;
   const save = (async () => {
     const cache = await caches.open(SESSION_CACHE);
-    await cache.put(SESSION_KEY, new Response(String(data.audience || 'none')));
+    const next = String(data.audience || 'none');
+    const before = await sessionAudience();
+    await cache.put(SESSION_KEY, new Response(next));
+    // MACROFASE 06 (K): si cambia la persona (o se cierra la sesión), se retiran los avisos que quedaron a la
+    // vista en este dispositivo: eran de la cuenta anterior.
+    if (before && before !== next) {
+      const open = typeof self.registration.getNotifications === 'function' ? await self.registration.getNotifications().catch(() => []) : [];
+      open.forEach((notification) => notification.close());
+    }
   })();
   if (event.waitUntil) event.waitUntil(save);
 });
@@ -41,6 +49,15 @@ async function sessionAudience() {
 function privacyGate(payload, current) {
   if (!payload.u || current == null || current === payload.u) return payload;
   return { title: 'Balance', body: 'Tienes un aviso nuevo. Abre Balance con tu cuenta para verlo.', url: '/', image: '', tag: 'balance-privado' };
+}
+
+function sameOrigin(path) {
+  try {
+    const target = new URL(path, self.location.origin);
+    return target.origin === self.location.origin ? target.pathname + target.search + target.hash : '/';
+  } catch {
+    return '/';
+  }
 }
 
 function absolute(path) {
@@ -91,7 +108,8 @@ async function showPush(event) {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/';
+  // MACROFASE 06 (K): solo se abren direcciones de la propia app.
+  const url = sameOrigin((event.notification.data && event.notification.data.url) || '/');
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     for (const client of list) {
       if (client.url.includes(self.location.origin) && 'focus' in client) return client.focus();

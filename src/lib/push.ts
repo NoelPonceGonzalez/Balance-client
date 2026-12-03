@@ -95,6 +95,14 @@ export async function disablePhonePush(): Promise<void> {
   await subscription.unsubscribe().catch(() => undefined);
 }
 
+/** MACROFASE 06 (K): dirección de la suscripción de este navegador (para conservarla al cerrar las demás sesiones). */
+export async function currentPushEndpoint(): Promise<string | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || typeof window === 'undefined' || !('PushManager' in window)) return null;
+  const registration = await navigator.serviceWorker.getRegistration().catch(() => undefined);
+  const subscription = await registration?.pushManager.getSubscription().catch(() => null);
+  return subscription?.endpoint ?? null;
+}
+
 /** Dice al service worker de quién es la sesión abierta (o que no hay ninguna). */
 export async function announcePushUser(userId: string | null): Promise<void> {
   if (!('serviceWorker' in navigator)) return;
