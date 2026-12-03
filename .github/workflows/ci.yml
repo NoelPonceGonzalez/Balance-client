@@ -1,0 +1,31 @@
+# MACROFASE 06 (O): validacion reproducible del cliente. Solo a mano o en pull requests; sin despliegue.
+# El dock y el scrub se comprueban con docs/BALANCE_VALIDACION_FINAL.ps1 (sus huellas viven en docs/).
+name: ci-cliente
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-cliente-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Dependencias bloqueadas
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript
+        run: npx tsc --noEmit -p .
+      - name: Unitarias
+        run: npm test
+      - name: Build
+        run: npx vite build
+      - name: Auditoria de dependencias de produccion (informativa)
+        run: npm audit --omit=dev || true
