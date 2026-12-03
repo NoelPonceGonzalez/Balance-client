@@ -14,6 +14,7 @@ import type { PlanRow, TripExpense, TripSplit } from '@/lib/types';
 import { tripStatus, type TripDebt, type TripTone } from '@/lib/trip-status';
 import { checkSplit, partsFrom, type SplitMode } from '@/lib/together-view';
 import { TogetherSheet } from '@/components/TogetherSheet';
+import { PlanIcon } from '@/components/PlanIcon';
 import { TripAvatars, TripBar, TripLegend, TripTable, tripTones } from '@/components/TripSummary';
 
 type PayStatus = 'preview' | 'pending' | 'awaiting_confirmation' | 'confirmed' | 'disputed';
@@ -101,7 +102,10 @@ export function TripFace({ plan, split, onMenu, userId = '' }: { plan: PlanRow; 
   return (
     <>
       <span className="flex items-center justify-between gap-2">
-        <span data-flip="name" className="min-w-0 truncate text-[15px] font-semibold">{plan.name}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <PlanIcon plan={plan} />
+          <span data-flip="name" className="min-w-0 truncate text-[15px] font-semibold">{plan.name}</span>
+        </span>
         <span className="flex shrink-0 items-center gap-1">
           {people.length > 0 && <TripAvatars people={people} userId={userId} />}
           <button
@@ -127,7 +131,8 @@ export function TripFace({ plan, split, onMenu, userId = '' }: { plan: PlanRow; 
       {split?.budget && split.budget.budget > 0 && (
         <span className={cn('mt-1.5 block text-[12px] font-medium', split.budget.left < -0.004 ? 'text-[#ea3943]' : 'text-slate-400')}>Quedan {formatEur(split.budget.left)} del presupuesto</span>
       )}
-      {people.length > 0 && (
+      {/* Con una sola persona no hay nada que repartir: sobra la barra. */}
+      {people.length > 1 && (
         <>
           <TripBar people={people} userId={userId} className="mt-4" />
           <TripLegend people={people} userId={userId} />

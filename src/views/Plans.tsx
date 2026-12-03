@@ -9,7 +9,6 @@ import { ModalClose, modalPanelClass, Overlay } from '@/components/Modal';
 import { OriginGlyph, OriginPicker } from '@/components/OriginMark';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { markReady, arriveTokenNow } from '@/components/QuietLoad';
-import { Segmented } from '@/components/Segmented';
 import { useShellActions } from '@/components/Shell';
 import { PlanningSheet } from '@/components/finance/PlanningSheet';
 import { Bone } from '@/components/Skeleton';
@@ -29,6 +28,7 @@ import type { AccountRow, PlanForecast, PlanInvest, PlanMonthLine, PlanMonthView
 import { PlanTrial } from '@/components/PlanTrial';
 import { useDirty, usePending } from '@/lib/sheet';
 import { TripFace, TripPlan } from '@/views/TripPlan';
+import { PlanIcon } from '@/components/PlanIcon';
 import { assetLabel, buyLeft, CoinMark, coinMoments, fillPlan, InvestPlan, INVEST_ASSETS, localInvest, MOMENT_LABEL, MOMENT_TONE, planOutcome, usePlanCoins, wholeEur, type CoinMoment, type PlanOutcome } from '@/components/InvestPlan';
 
 type Kind = 'patrimonio' | 'liquidez' | 'inversion' | 'gastos';
@@ -1134,13 +1134,27 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
       {error && <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{error}</p>}
       {!ready && !plan && <PlanBones />}
       {ready && !selected && rows.length > 0 && (
-        <Segmented
-          id="plan-filter"
-          label="Filtrar planes"
-          value={filter}
-          onChange={pickFilter}
-          options={FILTERS.map((option) => ({ id: option.id, label: `${option.label} ${option.id === 'all' ? rows.length : rows.filter((row) => (option.id === 'over') === row.over).length}` }))}
-        />
+        // M06.5: pestañas de texto con raya, como «General / Cartera» del Resumen, en vez de la pastilla ancha.
+        <div id="plan-filter" role="tablist" aria-label="Filtrar planes" className="flex items-center gap-6 border-b border-slate-200/70 dark:border-white/10">
+          {FILTERS.map((option) => {
+            const count = option.id === 'all' ? rows.length : rows.filter((row) => (option.id === 'over') === row.over).length;
+            const on = filter === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => pickFilter(option.id)}
+                className={cn('relative -mb-px flex items-baseline gap-1.5 pb-2.5 pt-1 text-[15px] font-semibold transition-colors', on ? 'text-slate-950 dark:text-white' : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300')}
+              >
+                {option.label}
+                <span className={cn('text-[12px] font-medium tabular-nums', on ? 'text-slate-400 dark:text-slate-500' : 'text-slate-300 dark:text-slate-600')}>{count}</span>
+                <span aria-hidden className={cn('absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-slate-950 transition-opacity dark:bg-white', on ? 'opacity-100' : 'opacity-0')} />
+              </button>
+            );
+          })}
+        </div>
       )}
       {ready && !selected && (
         <div className="divide-y divide-slate-100 dark:divide-white/[0.08]">
@@ -1211,8 +1225,8 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
                 >
                   <span className="flex items-start justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-2">
-                      {site && <PlatformLogo name={site.platform || site.name} size={22} />}
-                      <span data-flip="name" className="min-w-0 truncate text-sm font-semibold">{item.plan.name}</span>
+                      <PlanIcon plan={item.plan} tandas />
+                      <span data-flip="name" className="min-w-0 truncate text-[15px] font-semibold">{item.plan.name}</span>
                       <button
                         type="button"
                         data-menu
@@ -1230,7 +1244,7 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
                     </span>
                     <OutcomeCorner outcome={outcome} fill={deployedShare(shown, outcome)} beat={beat} />
                   </span>
-                  <span className="mt-2 block text-[11px] font-semibold text-slate-400">{kindLabel(item.plan)}</span>
+                  <span className="mt-2 block text-[11px] font-semibold text-slate-400">{kindLabel(item.plan)}{site ? ` · ${site.name}` : ''}</span>
                   <span data-flip="value" className="mt-3 block whitespace-nowrap text-[1.65rem] font-semibold leading-none tabular-nums tracking-tight">{outcome ? <SoftEur value={outcome.value} whole /> : '—'}</span>
                   <OutcomeBar share={deployedShare(shown, outcome)} up={(outcome?.result ?? 0) >= 0} className="mt-4" />
                   <span className="mt-2 block text-[13px] font-medium text-slate-400">{tandasLine(shown, outcome)}</span>
@@ -1260,7 +1274,7 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
               >
                 <span className="flex items-start justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-2">
-                    {site && <PlatformLogo name={site.platform || site.name} size={22} />}
+                    <PlanIcon plan={item.plan} />
                     <span data-flip="name" className="min-w-0 truncate text-[15px] font-semibold">{item.plan.name}</span>
                     <button
                       type="button"
@@ -1285,7 +1299,7 @@ export function Plans({ embedded = false, books = 0, userId = '', focusId = null
                     <PlanCorner balance={balance} target={item.plan.targetAmount} delta={delta} beat={beat} />
                   )}
                 </span>
-                <span className="mt-2 block text-[11px] font-semibold text-slate-400">{kindLabel(item.plan)}{!done && item.plan.monthlySavings > 0 ? ` · ${formatEur(item.plan.monthlySavings)} al mes` : ''}</span>
+                <span className="mt-2 block text-[11px] font-semibold text-slate-400">{kindLabel(item.plan)}{site ? ` · ${site.name}` : ''}{!done && item.plan.monthlySavings > 0 ? ` · ${formatEur(item.plan.monthlySavings)} al mes` : ''}</span>
                 <span data-flip="value" className="mt-3 block whitespace-nowrap text-[1.65rem] font-semibold leading-none tabular-nums tracking-tight"><SoftEur value={balance} /></span>
                 {jointLine(item.forecast, site) && <span className="mt-2 block text-[12px] font-medium leading-snug text-slate-400">{jointLine(item.forecast, site)}</span>}
                 <span data-flip="bar" className="mt-4 block h-0.5 overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
