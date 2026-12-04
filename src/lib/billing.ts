@@ -125,6 +125,7 @@ export function yearlyDeal(plan: CatalogPlan): { perMonth: string; saving: strin
 /** Una línea de estado, en palabras, para «Tu plan». */
 export function statusLine(me: Pick<BillingMe, 'access' | 'subscription'>): string {
   const { access, subscription: sub } = me;
+  if (access.basis === 'internal' && !access.until) return 'Acceso de creador: todo incluido, sin coste';
   if (access.basis !== 'subscription' && access.basis !== 'free') {
     const why = { internal: 'Acceso interno', beta: 'Acceso de beta', complimentary: 'Acceso de cortesía', promo: 'Acceso promocional' }[access.basis];
     return access.until ? `${why} hasta el ${dayText(access.until)}` : `${why}, sin fecha de fin`;

@@ -77,6 +77,8 @@ export function SubscriptionSheet({ onClose, start = 'plan' }: { onClose: () => 
   const action = (tier: Tier, interval: Interval) => {
     if (!me || tier === 'free') return null;
     if (!billingOn) return null;
+    // Acceso interno (el del creador): nunca se ofrece pagar.
+    if (me.access.basis === 'internal') return null;
     if (paid && sub) {
       if (sub.tier === tier && sub.interval === interval) return null;
       return { label: tier === 'intelligence' && sub.tier === 'plus' ? `Pasar a ${TIER_LABEL[tier]}` : `Cambiar a ${TIER_LABEL[tier]}`, busy: busy === `change-${tier}`, onClick: () => setAsk({ tier, interval }) };

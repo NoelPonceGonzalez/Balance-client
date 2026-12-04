@@ -52,6 +52,7 @@ test('M08: el estado se explica en palabras (renovación, prueba, cancelación, 
   assert.match(statusLine(me({ tier: 'plus', basis: 'subscription', status: 'trialing', until: '2026-12-17T10:00:00Z', renews: true }, sub({ state: 'trialing' }))), /^Prueba gratuita hasta el 17 de diciembre de 2026/);
   assert.match(statusLine(me({ tier: 'plus', basis: 'subscription', status: 'cancelled', until: '2027-01-03T10:00:00Z' }, sub({ state: 'cancelled', cancelAtPeriodEnd: true }))), /^Cancelada: lo tienes hasta/);
   assert.match(statusLine(me({ tier: 'plus', basis: 'subscription', status: 'past_due', until: '2027-01-10T10:00:00Z' }, sub({ state: 'past_due' }))), /^No se ha podido cobrar/);
+  assert.equal(statusLine(me({ tier: 'intelligence', basis: 'internal', status: 'none', until: null })), 'Acceso de creador: todo incluido, sin coste');
   assert.match(statusLine(me({ tier: 'intelligence', basis: 'beta', status: 'none', until: '2027-02-01T00:00:00Z' })), /^Acceso de beta hasta/);
   assert.equal(statusLine(me({}, sub({ state: 'refunded' }))), 'Gratis · la suscripción se reembolsó');
   assert.match(statusLine(me({ tier: 'intelligence', basis: 'subscription', status: 'active', until: '2027-01-03T10:00:00Z', renews: true }, sub({ tier: 'intelligence', pendingTier: 'plus' }))), /como Plus$/);
