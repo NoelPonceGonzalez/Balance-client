@@ -19,7 +19,7 @@ import { ChartBone, RowBones } from '@/components/Skeleton';
 import { LineRangeTabs, lineDays, type LineRangeId } from '@/components/LineRanges';
 import { CashChart, type LinePoint } from '@/views/Wallets';
 import { findBrand } from '@/lib/brands';
-import { commodityOf, flagsFor, logoSources, providerSymbol, type CommodityId } from '@/lib/market-logos';
+import { commodityOf, firstUsable, flagsFor, isLogoLoaded, logoFailed, logoLoaded, logoSources, providerSymbol, type CommodityId } from '@/lib/market-logos';
 import { cachedApi, peek } from '@/lib/query';
 import { captureFlip, playFlip } from '@/lib/flip';
 import { amountFormat, formatAgo, formatDay, formatNumber, formatPct } from '@/lib/format';
@@ -106,7 +106,6 @@ function Flag({ code, size, className }: { code: string; size: number; className
       alt=""
       width={size}
       height={size}
-      decoding="async"
       style={{ width: size, height: size }}
       className={cn('shrink-0 rounded-full object-cover ring-1 ring-black/[0.08] dark:ring-white/15', className)}
     />
@@ -127,8 +126,14 @@ export function Mark({ image, symbol, fallback, contain, name, ticker, kind, ass
     const local = brand && brand.kind === 'brand' ? `/brands/${brand.id}.${brand.image}` : null;
     return logoSources({ image, fallback, local, kind: kind || (ticker ? 'stock' : ''), key: assetKey, symbol: ticker || symbol });
   }, [image, fallback, name, ticker, kind, assetKey, symbol]);
-  const [failed, setFailed] = useState(0);
-  useEffect(() => setFailed(0), [sources]);
+  // Se empieza por la primera imagen que no se sabe rota en esta sesión (sin repetir intentos fallidos).
+  const [failed, setFailed] = useState(() => firstUsable(sources));
+  const [ready, setReady] = useState(() => isLogoLoaded(sources[firstUsable(sources)]));
+  useEffect(() => {
+    const start = firstUsable(sources);
+    setFailed(start);
+    setReady(isLogoLoaded(sources[start]));
+  }, [sources]);
   const box = { width: size, height: size };
   if (flags.length === 1) return <Flag code={flags[0]} size={size} />;
   if (flags.length === 2) {
@@ -154,12 +159,17 @@ export function Mark({ image, symbol, fallback, contain, name, ticker, kind, ass
         alt=""
         width={size}
         height={size}
-        loading="lazy"
-        decoding="async"
         referrerPolicy="no-referrer"
-        onError={() => setFailed((value) => value + 1)}
+        // Sin carga perezosa ni decodificación asíncrona: con ellas los logos llegaban a tramos al bajar y, en
+        // iOS, se volvían a pintar en blanco al subir. Son imágenes pequeñas y quedan en caché.
+        onLoad={() => { logoLoaded(src); setReady(true); }}
+        onError={() => {
+          logoFailed(src);
+          setReady(false);
+          setFailed((value) => Math.max(value + 1, firstUsable(sources)));
+        }}
         style={box}
-        className={cn('shrink-0', round ? 'rounded-full object-cover ring-1 ring-black/[0.06] dark:ring-white/15' : 'rounded-[12px] bg-white object-contain p-1 ring-1 ring-black/[0.06] dark:ring-white/10', src.startsWith('/logos/brands/') && 'p-[7px]')}
+        className={cn('shrink-0', !ready && 'bg-slate-200/70 dark:bg-white/[0.08]', round ? 'rounded-full object-cover ring-1 ring-black/[0.06] dark:ring-white/15' : 'rounded-[12px] bg-white object-contain p-1 ring-1 ring-black/[0.06] dark:ring-white/10', src.startsWith('/logos/brands/') && 'p-[7px]')}
       />
     );
   }

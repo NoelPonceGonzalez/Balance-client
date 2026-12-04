@@ -99,6 +99,33 @@ export function commodityOf(kind: string, symbol: string): CommodityId | null {
   return null;
 }
 
+/**
+ * Lo que ya se sabe de cada imagen durante la sesión: las que no cargan no se vuelven a pedir (antes, cada fila
+ * repetía la cadena de intentos fallidos al volver a la pantalla, y los logos aparecían a tramos) y las que ya
+ * cargaron se pintan sin hueco.
+ */
+const failedLogos = new Set<string>();
+const loadedLogos = new Set<string>();
+
+export function logoFailed(src: string): void {
+  failedLogos.add(src);
+  loadedLogos.delete(src);
+}
+
+export function logoLoaded(src: string): void {
+  loadedLogos.add(src);
+}
+
+export function isLogoLoaded(src: string | undefined): boolean {
+  return Boolean(src && loadedLogos.has(src));
+}
+
+/** Primera candidata que no se sabe rota (o sources.length si ninguna sirve). */
+export function firstUsable(sources: string[]): number {
+  const index = sources.findIndex((src) => !failedLogos.has(src));
+  return index < 0 ? sources.length : index;
+}
+
 /** Imágenes candidatas en orden; el componente pasa a la siguiente si una no carga. */
 export function logoSources(input: { image: string | null; fallback?: string | null; local?: string | null; kind: string; key?: string; symbol: string }): string[] {
   const symbol = providerSymbol(input.key, input.symbol);
