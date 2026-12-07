@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { amountValue, applyTyping, parsePasted, rawFromNumber, settleDisplay, toDisplay } from './amount-input.ts';
+import { amountValue, applyTyping, parsePasted, rawFromNumber, settleDisplay, toDisplay , moneyFromText } from './amount-input.ts';
 
 // Simula teclear carácter a carácter al final del campo, como lo haría el navegador.
 function typeAll(chars: string, decimals = 2) {
@@ -114,4 +114,14 @@ test('un número guardado vuelve al campo tal cual', () => {
   assert.equal(rawFromNumber(0.0000001), '0.0000001');
   assert.equal(rawFromNumber(null), '');
   assert.equal(toDisplay(rawFromNumber(12930.4)), '12.930,4');
+});
+
+test('importe escrito a mano: los miles con punto no se leen como decimales', () => {
+  assert.equal(moneyFromText('1.500'), 1500);
+  assert.equal(moneyFromText('1.500,50'), 1500.5);
+  assert.equal(moneyFromText('12,5'), 12.5);
+  assert.equal(moneyFromText('12.5'), 12.5);
+  assert.equal(moneyFromText(' 80 € '), 80);
+  assert.ok(Number.isNaN(moneyFromText('')));
+  assert.ok(Number.isNaN(moneyFromText('abc')));
 });

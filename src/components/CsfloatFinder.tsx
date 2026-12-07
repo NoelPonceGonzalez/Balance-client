@@ -11,6 +11,7 @@ import { formatAgo, formatDay } from '@/lib/format';
 import { marketMark, marketMoney, marketReady, marketToEur, useRescaleAmounts } from '@/lib/marketCurrency';
 import { quickOut, softSpring } from '@/lib/motion';
 import { cn } from '@/lib/utils';
+import { moneyFromText } from '@/lib/amount-input';
 
 type Listing = {
   id: string;
@@ -680,7 +681,8 @@ export function CsfloatFinder({ focusId, onDirty }: { focusId?: string | null; o
     if (skin.paintIndex != null) params.set('paint', String(skin.paintIndex));
     const low = shown(minFloat);
     const high = shown(maxFloat);
-    const cap = shown(maxEur);
+    const capValue = maxEur.trim() ? moneyFromText(maxEur) : Number.NaN;
+    const cap = Number.isFinite(capValue) ? capValue : null;
     const pattern = shown(seed);
     if (cap != null && !marketReady()) {
       setError('El cambio del dólar no ha llegado. Espera un momento.');

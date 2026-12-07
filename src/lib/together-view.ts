@@ -2,6 +2,7 @@
  * 5.G — Ayudas puras de la pantalla de grupos: comprobar un reparto por importes o porcentajes antes de enviarlo
  * (la regla y los céntimos definitivos los pone el servidor) y textos de contexto.
  */
+import { moneyFromText } from './amount-input';
 export type SplitMode = 'equal' | 'amounts' | 'percent';
 
 export const CONTEXTS: { id: string; label: string }[] = [
@@ -10,8 +11,7 @@ export const CONTEXTS: { id: string; label: string }[] = [
 ];
 
 const num = (raw: string) => {
-  const value = Number(String(raw).replace(',', '.'));
-  return Number.isFinite(value) ? value : NaN;
+  return moneyFromText(String(raw));
 };
 
 export interface SplitCheck { ok: boolean; sum: number; text: string; values: Record<string, number> }

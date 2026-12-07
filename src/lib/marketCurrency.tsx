@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { amountFormat } from './format';
+import { moneyFromText } from './amount-input';
 
 export type MarketCode = 'EUR' | 'USD';
 
@@ -65,7 +66,7 @@ export function marketToEur(amount: number): number {
 }
 
 function scaleAmount(value: string, factor: number): string {
-  const number = Number(value.trim().replace(',', '.'));
+  const number = moneyFromText(value);
   if (!(number > 0) || !Number.isFinite(factor) || factor === 1) return value;
   return String(Math.round(number * factor * 100) / 100);
 }

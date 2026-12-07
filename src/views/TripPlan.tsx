@@ -17,6 +17,7 @@ import { TogetherSheet } from '@/components/TogetherSheet';
 import { PlanIcon } from '@/components/PlanIcon';
 import { TripAvatars, TripBar, TripLegend, TripTable, tripTones } from '@/components/TripSummary';
 import { pendingByPerson } from '@/lib/trip-view';
+import { moneyFromText } from '@/lib/amount-input';
 
 type PayStatus = 'preview' | 'pending' | 'awaiting_confirmation' | 'confirmed' | 'disputed';
 
@@ -714,7 +715,7 @@ export function TripPlan({
               <button type="button" disabled={busy} onClick={() => void actPay('pagado')} className="rounded-2xl border border-slate-200/90 bg-white py-3.5 text-[15px] font-bold text-slate-800 shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:border-white/10 dark:bg-slate-900 dark:text-white">He realizado el pago</button>
               <div className="flex items-center gap-2">
                 <input inputMode="decimal" value={partial} onChange={(event) => setPartial(event.target.value)} placeholder="Solo una parte, €" aria-label="Importe pagado en parte" className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-[15px] tabular-nums dark:border-white/10 dark:bg-slate-900" />
-                <button type="button" disabled={busy || !(Number(partial.replace(',', '.')) > 0)} onClick={() => void actPay('pagado', Number(partial.replace(',', '.')))} className="shrink-0 rounded-2xl border border-slate-200 px-4 py-3 text-[14px] font-bold text-slate-700 disabled:opacity-45">He pagado esto</button>
+                <button type="button" disabled={busy || !(moneyFromText(partial) > 0)} onClick={() => void actPay('pagado', moneyFromText(partial))} className="shrink-0 rounded-2xl border border-slate-200 px-4 py-3 text-[14px] font-bold text-slate-700 disabled:opacity-45">He pagado esto</button>
               </div>
               <button type="button" onClick={() => setAsk(null)} className="rounded-2xl border border-slate-200 py-3.5 text-[15px] font-bold text-slate-600">Todavía no he pagado</button>
             </div>

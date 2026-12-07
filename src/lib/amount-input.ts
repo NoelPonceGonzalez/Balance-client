@@ -181,6 +181,15 @@ export function parsePasted(text: string, options: AmountOptions = {}): string |
   return raw;
 }
 
+/**
+ * Importe en euros escrito a mano en un campo de texto libre → número (NaN si no se entiende). «1.500» son mil
+ * quinientos y «1.500,50» también se entiende: antes, `Number(texto.replace(',', '.'))` leía 1,5 o daba error.
+ */
+export function moneyFromText(text: string): number {
+  const raw = parsePasted(String(text ?? ''));
+  return raw == null ? Number.NaN : Number(raw);
+}
+
 /** Número que representa el texto canónico; null si está vacío o no es positivo. */
 export function amountValue(raw: string): number | null {
   if (!raw) return null;

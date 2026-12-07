@@ -13,6 +13,7 @@ import { maskNumbers } from '@/lib/ai-stream';
 import { newIdempotencyKey } from '@/lib/idempotency';
 import { formatDay } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { moneyFromText } from '@/lib/amount-input';
 
 type Tab = 'suggestions' | 'subscriptions' | 'patterns' | 'settings';
 const TABS: { id: Tab; label: string }[] = [
@@ -89,7 +90,7 @@ function ToFixed({ suggestion, onDone, onCancel }: { suggestion: Suggestion; onD
 
   const submit = async () => {
     setError(null);
-    const value = Number(amount.replace(',', '.'));
+    const value = moneyFromText(amount);
     if (!name.trim()) { setError('Escribe qué es.'); return; }
     if (!(value > 0)) { setError('El importe tiene que ser mayor que cero.'); return; }
     if (!planId) { setError('Elige dónde guardarlo.'); return; }
