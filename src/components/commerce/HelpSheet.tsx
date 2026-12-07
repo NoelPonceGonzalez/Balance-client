@@ -22,7 +22,7 @@ export function HelpSheet({ onClose, start = 'home' }: { onClose: () => void; st
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
 
-  const load = () => listTickets().then((data) => setTickets(data.tickets)).catch(() => undefined);
+  const load = () => listTickets().then((data) => setTickets(data.tickets || [])).catch(() => undefined);
   useEffect(() => { void load(); }, []);
 
   const send = async () => {
@@ -49,8 +49,8 @@ export function HelpSheet({ onClose, start = 'home' }: { onClose: () => void; st
       await replyTicket(ticket._id, reply.trim());
       setReply('');
       const data = await listTickets();
-      setTickets(data.tickets);
-      const fresh = data.tickets.find((item) => item._id === ticket._id);
+      setTickets(data.tickets || []);
+      const fresh = (data.tickets || []).find((item) => item._id === ticket._id);
       if (fresh) setView({ ticket: fresh });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se ha podido enviar.');

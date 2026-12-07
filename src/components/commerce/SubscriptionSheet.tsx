@@ -45,7 +45,7 @@ export function SubscriptionSheet({ onClose, start = 'plan' }: { onClose: () => 
     const [nextMe, nextCatalog, nextInvoices] = await Promise.all([billingMe(), billingCatalog(), billingInvoices().catch(() => ({ invoices: [] }))]);
     setMe(nextMe);
     setCatalog(nextCatalog);
-    setInvoices(nextInvoices.invoices);
+    setInvoices(nextInvoices.invoices || []);
     if (nextMe.access.tier === 'intelligence') setAi(await api<AiPlanView>('/api/ai/plan').catch(() => null));
     else setAi(null);
   };

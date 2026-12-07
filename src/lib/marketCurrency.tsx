@@ -46,7 +46,8 @@ export function marketMoney(value: number | null | undefined): string {
   const key = `${currency}:${digits}`;
   let format = MONEY.get(key);
   if (!format) {
-    format = amountFormat({ style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: digits });
+    // «235,63 $» y no «235,63 US$»: símbolo corto, como el del selector.
+    format = amountFormat({ style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: digits });
     MONEY.set(key, format);
   }
   return format.format(shown);
@@ -93,19 +94,27 @@ export function useMarketCode(): { code: MarketCode; setCode: (code: MarketCode)
   return value;
 }
 
+const RATE_KEY = 'pat_usd_per_eur';
+
+/** Último cambio conocido (de una visita anterior): los precios en dólares salen al momento y luego se afinan. */
+function storedRate(): number {
+  try {
+    const value = Number(localStorage.getItem(RATE_KEY));
+    return value > 0.2 && value < 5 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Cambio del dólar, del servidor (/api/market/fx). Antes se pedía a /api/fx, que no existe, y el plan B (ir directo
+ * al proveedor desde el navegador) lo bloquea la política de seguridad: el selector $ se quedaba «buscando el cambio».
+ */
 async function loadDollar(): Promise<number | null> {
   try {
-    const board = await api<{ coins?: { code: string; perEur: number }[] }>('/api/fx');
+    const board = await api<{ coins?: { code: string; perEur: number }[] }>('/api/market/fx');
     const usd = board.coins?.find((coin) => coin.code === 'USD');
-    if (usd && usd.perEur > 0) return usd.perEur;
-  } catch {
-    /* El servidor en producción puede no tener todavía esta ruta. */
-  }
-  try {
-    const response = await fetch('https://api.frankfurter.app/latest?from=EUR&to=USD');
-    if (!response.ok) return null;
-    const data = (await response.json()) as { rates?: { USD?: number } };
-    return data.rates?.USD && data.rates.USD > 0 ? data.rates.USD : null;
+    return usd && usd.perEur > 0 ? usd.perEur : null;
   } catch {
     return null;
   }
@@ -113,15 +122,27 @@ async function loadDollar(): Promise<number | null> {
 
 export function MarketCurrency({ children }: { children: ReactNode }) {
   const [code, setCodeState] = useState<MarketCode>(readCode);
-  const [usdPerEur, setUsdPerEur] = useState(0);
+  const [usdPerEur, setUsdPerEur] = useState(storedRate);
   current = { code, usdPerEur };
 
   useEffect(() => {
     let cancel = false;
-    void loadDollar().then((rate) => {
-      if (!cancel && rate) setUsdPerEur(rate);
-    });
-    return () => { cancel = true; };
+    let timer = 0;
+    let tries = 0;
+    const pull = () => {
+      void loadDollar().then((rate) => {
+        if (cancel) return;
+        if (rate) {
+          setUsdPerEur(rate);
+          try { localStorage.setItem(RATE_KEY, String(rate)); } catch { /* sin almacenamiento */ }
+        } else if (tries++ < 4) {
+          // El servidor puede no tener el cambio todavía: se reintenta (4 s, 8 s, 16 s, 32 s).
+          timer = window.setTimeout(pull, 4_000 * 2 ** (tries - 1));
+        }
+      });
+    };
+    pull();
+    return () => { cancel = true; window.clearTimeout(timer); };
   }, []);
 
   const setCode = (next: MarketCode) => {

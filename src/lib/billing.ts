@@ -186,8 +186,17 @@ export const STATUS_NOTE: Partial<Record<FeatureStatus, string>> = {
 };
 
 // ── Llamadas ────────────────────────────────────────────────────────────────────────────────────────
-export const billingCatalog = () => api<Catalog>('/api/billing/catalog');
-export const billingMe = () => api<BillingMe>('/api/billing/me');
+export const billingCatalog = async (): Promise<Catalog> => {
+  const data = await api<Catalog>('/api/billing/catalog');
+  if (!Array.isArray(data?.plans) || !Array.isArray(data?.features)) throw new Error('Los planes todavía no están disponibles.');
+  return data;
+};
+/** Si el servidor aún no conoce los planes (versión anterior) o contesta otra cosa, es un error, no un plan vacío. */
+export const billingMe = async (): Promise<BillingMe> => {
+  const data = await api<BillingMe>('/api/billing/me');
+  if (!data?.access?.tier) throw new Error('Los planes todavía no están disponibles.');
+  return data;
+};
 export const billingInvoices = () => api<{ invoices: Invoice[] }>('/api/billing/invoices');
 export const startCheckout = (tier: Exclude<Tier, 'free'>, interval: Interval) =>
   api<{ sessionId: string; url: string; test: boolean }>('/api/billing/checkout', { method: 'POST', body: JSON.stringify({ tier, interval }) });
